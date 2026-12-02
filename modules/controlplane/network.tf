@@ -120,8 +120,8 @@ resource "aws_vpc_security_group_egress_rule" "controlplane" {
 }
 
 # The proxy is the only machine the internet reaches: 80 for the ACME HTTP challenge and the
-# redirect, 443 for the dashboard, workspaces and the relay runners dial out to
-# (tunnel.app.<domain>).
+# redirect, 443 (TCP and, for HTTP/3, UDP) for the dashboard, workspaces and the relay runners
+# dial out to (tunnel.app.<domain>).
 resource "aws_security_group" "proxy" {
   name        = "${local.name}-proxy"
   description = "spin proxy: 80 and 443 from anywhere; out to the control plane and the web"
@@ -149,6 +149,19 @@ resource "aws_vpc_security_group_ingress_rule" "proxy_https" {
   from_port         = 443
   to_port           = 443
   description       = "users"
+}
+
+# HTTP/3 on the same port, from the same networks: Caddy listens on UDP 443 and advertises h3 to
+# every browser, so with UDP closed each browser tried QUIC, waited, and fell back to TCP, and
+# never had the one-round-trip handshake that a user a continent away from the region pays for.
+resource "aws_vpc_security_group_ingress_rule" "proxy_http3" {
+  for_each          = toset(var.proxy_allowed_cidrs)
+  security_group_id = aws_security_group.proxy.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "udp"
+  from_port         = 443
+  to_port           = 443
+  description       = "users, HTTP/3"
 }
 
 # And from inside the VPC, whatever the list says: the runners' relay, which reaches the proxy
