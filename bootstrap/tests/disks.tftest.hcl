@@ -54,3 +54,16 @@ run "not_where_public_images_are_written" {
     error_message = "encryption by default is on in the region images are published in: their snapshots could not be public"
   }
 }
+
+run "a_region_the_account_publishes_in_from_another_bootstrap" {
+  command = plan
+
+  variables {
+    publish_regions = ["us-west-2", "us-east-2"]
+  }
+
+  assert {
+    condition     = length(aws_ebs_encryption_by_default.this) == 0
+    error_message = "a bootstrap with no publish role turned on encryption by default where the account publishes: its images could not be public"
+  }
+}
