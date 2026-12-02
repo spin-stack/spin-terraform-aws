@@ -148,9 +148,14 @@ jobs:
 
       # Each takes a minute or three: without a bound of its own, one that hangs holds the run for
       # the job's four hours.
+      # The regions spin-stack/ami's release.yml publishes in (REGIONS), this one among them: this
+      # account publishes Spin OS there, and an image whose snapshot is encrypted is never public, so
+      # this bootstrap leaves EBS encryption by default off as the account's own does (bootstrap/disks.tf).
       - name: Bootstrap
         id: bootstrap
         timeout-minutes: 15
+        env:
+          TF_VAR_publish_regions: '["us-west-2", "us-east-1"]'
         run: task fresh-install -- bootstrap
 
       - name: Install

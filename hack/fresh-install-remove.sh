@@ -7,7 +7,9 @@
 #   2. What still carries the installation's tag: said, and a key of it scheduled for deletion.
 #   3. Bootstrap, once the installation's state holds nothing - before, that state is what finds
 #      what is left. By the names bootstrap/ gives in this region: its own state is a file on the
-#      runner that applied it, gone with that runner.
+#      runner that applied it, gone with that runner. And EBS encryption by default off, as its
+#      destroy would turn it: the account publishes Spin OS here, and an encrypted snapshot is never
+#      public. An older commit's bootstrap, which an upgrade applies, turns it on.
 #   4. Everything looked for again, and anything found a failure: a removal that says it finished has
 #      left nothing, including what the tagging API does not answer for.
 #
@@ -270,10 +272,22 @@ unlisted() {
   fi
 }
 
+# 0 on, 1 off, 2 cannot tell.
+encrypting() {
+  local out
+  out=$(aws ec2 get-ebs-encryption-by-default --query EbsEncryptionByDefault --output text) || return 2
+  [ "${out}" = True ]
+}
+
 # Everything still there, each a failure: what a run that ended well has to find nothing of.
 inventory() {
   tagged final
   unlisted
+  encrypting
+  case $? in
+    0) fail "left behind: EBS encryption by default in ${region}" ;;
+    2) fail "whether EBS encryption by default is on in ${region} could not be told" ;;
+  esac
 }
 
 # Nothing left running to make more, or to hold anything: the control plane first, which would make
@@ -348,6 +362,13 @@ bootstrap() {
     fail "${state_alias} is kept: whether ${bucket} is still there could not be told"
   else
     retire "${state_alias}"
+  fi
+  if ! encrypting; then
+    return
+  elif aws ec2 disable-ebs-encryption-by-default > /dev/null; then
+    echo "EBS encryption by default turned off in ${region}"
+  else
+    fail "EBS encryption by default was not turned off in ${region}"
   fi
 }
 

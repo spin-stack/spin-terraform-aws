@@ -26,7 +26,7 @@ variable "image_publishers" {
 # spin-stack/ami's release names the same list: its publish registers each image in every one, and
 # a region missing here is a release that fails there.
 variable "publish_regions" {
-  description = "The regions a publish role writes snapshots and registers images in; none is this bootstrap's region."
+  description = "The regions this account publishes Spin OS in: publish roles register images there, and EBS encryption by default stays off there. None is this bootstrap's region when it has image_publishers."
   type        = list(string)
   default     = []
 }
