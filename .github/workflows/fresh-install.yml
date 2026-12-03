@@ -265,7 +265,8 @@ jobs:
       # The walk's sign-in, encrypted, then uploaded before the hold begins so that it can be
       # downloaded while the run waits. After every check, so that nothing the walk does (a password
       # changed signs the run's session out) fails one; the runner the host check retired is
-      # replaced when the walk's first workspace asks for one.
+      # replaced when the walk's first workspace asks for one. The smoke's passkey is deleted first:
+      # a step-up asks for a passkey the walk's browser has, so it registers the account's first.
       - name: Walk sign-in
         if: inputs.hold_minutes > 0
         env:

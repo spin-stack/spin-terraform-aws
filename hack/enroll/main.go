@@ -12,6 +12,12 @@
 //
 // The passkey is kept in -passkey, so a later run on the same installation - the upgrade's, on the
 // next release - asserts with the one registered instead of finding the person already has one.
+//
+// With -delete, the passkey -passkey keeps is deleted instead, signed by itself, and the person has
+// none: a held run gives up its own so that a walk's browser registers the account's first, which
+// only a person with no passkey can do on a session alone (spin-terraform-aws#177).
+//
+//	go run hack/enroll/main.go -delete -endpoint https://app.<domain> -token-file <file> -passkey <file>
 package main
 
 import (
@@ -44,8 +50,15 @@ func main() {
 	tokenFile := flag.String("token-file", "", "the file holding the person's session token")
 	keyFile := flag.String("key", "", "the SSH public key to add, as ssh-keygen writes it")
 	passkeyFile := flag.String("passkey", "", "where the passkey is kept between runs of this: made there when it is not")
+	del := flag.Bool("delete", false, "delete the passkey -passkey keeps, signed by itself, and add no key")
 	flag.Parse()
-	if err := run(*endpoint, *tokenFile, *keyFile, *passkeyFile); err != nil {
+	var err error
+	if *del {
+		err = deletePasskey(*endpoint, *tokenFile, *passkeyFile)
+	} else {
+		err = run(*endpoint, *tokenFile, *keyFile, *passkeyFile)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "enroll:", err)
 		os.Exit(1)
 	}
@@ -55,7 +68,7 @@ func run(endpoint, tokenFile, keyFile, passkeyFile string) error {
 	if endpoint == "" || tokenFile == "" || keyFile == "" || passkeyFile == "" {
 		return errors.New("-endpoint, -token-file, -key and -passkey are all required")
 	}
-	token, err := os.ReadFile(tokenFile)
+	c, err := newClient(endpoint, tokenFile)
 	if err != nil {
 		return err
 	}
@@ -67,16 +80,17 @@ func run(endpoint, tokenFile, keyFile, passkeyFile string) error {
 	if err != nil {
 		return err
 	}
-	c := client{endpoint: strings.TrimRight(endpoint, "/"), token: strings.TrimSpace(string(token)),
-		http: &http.Client{Timeout: 30 * time.Second}}
 
 	reg, err := c.begin("PASSKEY_PURPOSE_REGISTER", "")
 	if err != nil {
 		return err
 	}
-	a, err := loadAuthenticator(passkeyFile, reg.RPID)
+	a, err := loadAuthenticator(passkeyFile)
 	if err != nil {
 		return err
+	}
+	if a != nil && a.rpID != reg.RPID {
+		return fmt.Errorf("%s keeps a passkey for %s, and this installation is %s", passkeyFile, a.rpID, reg.RPID)
 	}
 	switch {
 	case a != nil && slices.ContainsFunc(reg.CredentialIDs, func(id []byte) bool { return bytes.Equal(id, a.id) }):
@@ -112,6 +126,57 @@ func run(endpoint, tokenFile, keyFile, passkeyFile string) error {
 	}
 	fmt.Printf("added %s with a passkey registered for %s\n", fingerprint, reg.RPID)
 	return nil
+}
+
+// deletePasskey deletes the passkey passkeyFile keeps from the person's, with an assertion of that
+// same passkey. A run that kept none - its smoke did not run - registered none, and has none to
+// delete.
+func deletePasskey(endpoint, tokenFile, passkeyFile string) error {
+	if endpoint == "" || tokenFile == "" || passkeyFile == "" {
+		return errors.New("-endpoint, -token-file and -passkey are all required")
+	}
+	a, err := loadAuthenticator(passkeyFile)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		fmt.Printf("%s keeps no passkey: none to delete\n", passkeyFile)
+		return nil
+	}
+	c, err := newClient(endpoint, tokenFile)
+	if err != nil {
+		return err
+	}
+	var list struct {
+		Passkeys []passkey `json:"passkeys"`
+	}
+	if err := c.call("spin.v1.PasskeyService/ListPasskeys", map[string]any{}, &list); err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list.Passkeys, func(p passkey) bool { return bytes.Equal(p.CredentialID, a.id) })
+	if i < 0 {
+		return fmt.Errorf("the person has no passkey %s keeps", passkeyFile)
+	}
+	id := list.Passkeys[i].ID
+	del, err := c.begin("PASSKEY_PURPOSE_DELETE_PASSKEY", id)
+	if err != nil {
+		return err
+	}
+	stepUp, err := a.assert(del.Challenge)
+	if err != nil {
+		return err
+	}
+	if err := c.call("spin.v1.PasskeyService/DeletePasskey", map[string]any{"id": id, "stepUp": stepUp}, nil); err != nil {
+		return err
+	}
+	fmt.Printf("deleted passkey %s: the person has %d left\n", id, len(list.Passkeys)-1)
+	return nil
+}
+
+// passkey is one of the person's, as ListPasskeys answers it.
+type passkey struct {
+	ID           string `json:"id"`
+	CredentialID []byte `json:"credentialId"`
 }
 
 // register has a registered as the person's first passkey.
@@ -154,6 +219,15 @@ type ceremony struct {
 	Challenge     []byte   `json:"challenge"`
 	RPID          string   `json:"rpId"`
 	CredentialIDs [][]byte `json:"credentialIds"`
+}
+
+func newClient(endpoint, tokenFile string) (client, error) {
+	token, err := os.ReadFile(tokenFile)
+	if err != nil {
+		return client{}, err
+	}
+	return client{endpoint: strings.TrimRight(endpoint, "/"), token: strings.TrimSpace(string(token)),
+		http: &http.Client{Timeout: 30 * time.Second}}, nil
 }
 
 func (c client) begin(purpose, subject string) (ceremony, error) {
@@ -223,8 +297,8 @@ type kept struct {
 	RPID string `json:"rpId"`
 }
 
-// loadAuthenticator is the passkey path keeps for rpID, nil when it keeps none.
-func loadAuthenticator(path, rpID string) (*authenticator, error) {
+// loadAuthenticator is the passkey path keeps, nil when it keeps none.
+func loadAuthenticator(path string) (*authenticator, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -235,9 +309,6 @@ func loadAuthenticator(path, rpID string) (*authenticator, error) {
 	var k kept
 	if err := json.Unmarshal(raw, &k); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	if k.RPID != rpID {
-		return nil, fmt.Errorf("%s keeps a passkey for %s, and this installation is %s", path, k.RPID, rpID)
 	}
 	parsed, err := x509.ParsePKCS8PrivateKey(k.Key)
 	if err != nil {
