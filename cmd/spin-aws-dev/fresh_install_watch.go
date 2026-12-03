@@ -17,7 +17,7 @@ func freshInstallCmd() *cobra.Command {
 		Use:   "fresh-install",
 		Short: "The fresh install's steps against the account a run assumed",
 	}
-	c.AddCommand(freshInstallWatchCmd())
+	c.AddCommand(freshInstallWatchCmd(), freshInstallHoldCmd())
 	return c
 }
 

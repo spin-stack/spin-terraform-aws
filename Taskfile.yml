@@ -91,6 +91,14 @@ tasks:
       - mkdir -p {{.TOOLS_BIN}}
       - f=$(versions fetch oras {{.DOWNLOADS}}) && tar -xzf "$f" -C {{.TOOLS_BIN}} oras
 
+  tools:age:
+    desc: Install the pinned age.
+    status:
+      - test -x {{.TOOLS_BIN}}/age && {{.TOOLS_BIN}}/age --version | grep -qx "v$(versions version age)"
+    cmds:
+      - mkdir -p {{.TOOLS_BIN}}
+      - f=$(versions fetch age {{.DOWNLOADS}}) && tar -xzf "$f" -C {{.TOOLS_BIN}} --strip-components=1 age/age
+
   tools:d2:
     desc: Install the pinned D2.
     status:
@@ -187,6 +195,7 @@ tasks:
       - task: tools:tofu
       - task: tools:cosign
       - task: tools:oras
+      - task: tools:age
       - echo '{{.TOOLS_BIN}}' >> "${GITHUB_PATH:-/dev/stdout}"
 
   fresh-install:
@@ -194,6 +203,20 @@ tasks:
       Run one step of the fresh install: task fresh-install -- release|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|host-check|why.
     cmds:
       - bash hack/fresh-install.sh {{.CLI_ARGS}}
+
+  # A run held for a walk (spin-aws-dev fresh-install hold --help): checked before anything is
+  # made, then waited out once the checks pass.
+  fresh-install:hold:check:
+    desc: Fail unless the hold HOLD_MINUTES asks for can happen, before the fresh install makes anything.
+    deps: [bin]
+    cmds:
+      - '{{.SPIN_AWS_DEV}} fresh-install hold --check'
+
+  fresh-install:hold:
+    desc: Keep the fresh install for HOLD_MINUTES, or until the run is cancelled.
+    deps: [bin]
+    cmds:
+      - '{{.SPIN_AWS_DEV}} fresh-install hold'
 
   fresh-install:remove:
     desc: Remove the fresh install and its bootstrap, whatever a run left of them.
