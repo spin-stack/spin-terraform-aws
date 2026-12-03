@@ -76,6 +76,17 @@
   track: github-release https://github.com/oras-project/oras
   note: What the fresh install fetches spin's CLI with, from the release's public package (fresh-install:tools).
 
+- name: age
+  kind: download
+  source: https://github.com/FiloSottile/age/releases/download/v{version}/age-v{version}-linux-amd64.tar.gz
+  version: 1.4.0
+  pin: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+  track: github-release https://github.com/FiloSottile/age
+  note: >-
+    What a fresh install held for a walk encrypts its sign-in with, and checks the recipient by
+    before anything is made (fresh-install:tools). Its release has no checksums file, only a
+    transparency-log proof beside each archive: the pin is the archive's digest as first downloaded.
+
 - name: d2
   kind: download
   source: https://github.com/terrastruct/d2/releases/download/v{version}/d2-v{version}-linux-amd64.tar.gz
