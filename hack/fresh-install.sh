@@ -161,6 +161,11 @@ domain() {
   set -euo pipefail
   local zone
   zone=$(aws route53 get-hosted-zone --id "${ZONE_ID}" --query HostedZone.Name --output text)
+  # A held installation's address and its administrator's email reach the walk only in the
+  # encrypted sign-in (walk), so the plans and outputs that print the domain print it masked.
+  if [ "${HOLD_MINUTES:-0}" != 0 ]; then
+    echo "::add-mask::r${GITHUB_RUN_NUMBER}.qa.${zone%.}"
+  fi
   echo "TF_VAR_domain=r${GITHUB_RUN_NUMBER}.qa.${zone%.}" >> "${GITHUB_ENV:-/dev/stdout}"
 }
 
@@ -209,7 +214,8 @@ wait-machines() {
 
 # The first sign-in, as the installation's administrator: its session token in
 # ${RUNNER_TEMP}/session-token, for the smoke: a session is the person, every procedure an API
-# key's scopes would name included.
+# key's scopes would name included. The address, the email and the password left current are in
+# ${RUNNER_TEMP}/walk.json, for a held run's walk to sign in with.
 sign-in() {
   set -euo pipefail
   cd examples/complete
@@ -243,7 +249,19 @@ sign-in() {
       --data-binary "@${RUNNER_TEMP}/change.json" "${endpoint}/spin.v1.SetupService/ChangePassword"
     rm "${RUNNER_TEMP}/change.json" "${RUNNER_TEMP}/bearer"
   fi
+  jq -n --arg u "${endpoint}" --arg e "$(jq -r .email "${RUNNER_TEMP}/login.json")" --arg p "${fresh:-${password}}" \
+    '{url: $u, email: $e, password: $p}' > "${RUNNER_TEMP}/walk.json"
   rm "${RUNNER_TEMP}/login.json" "${RUNNER_TEMP}/session.json"
+}
+
+# The walk's sign-in encrypted to WALK_AGE_RECIPIENT, which the run uploads as an artifact
+# (fresh-install.yml): the repository is public, so it leaves the run no other way. The plaintext
+# goes once the encrypted copy is there.
+walk() {
+  set -euo pipefail
+  mkdir -p "${RUNNER_TEMP}/walk"
+  age -r "${WALK_AGE_RECIPIENT}" -o "${RUNNER_TEMP}/walk/sign-in.json.age" "${RUNNER_TEMP}/walk.json"
+  rm "${RUNNER_TEMP}/walk.json"
 }
 
 # `spin smoke` as the administrator signed in, with a key of their own, added with a passkey
@@ -454,9 +472,9 @@ why() {
 }
 
 case "${1:-}" in
-  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | host-check | keep | upgrade | kept | why) "$1" ;;
+  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk | host-check | keep | upgrade | kept | why) "$1" ;;
   *)
-    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|host-check|keep|upgrade|kept|why" >&2
+    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk|host-check|keep|upgrade|kept|why" >&2
     exit 2
     ;;
 esac
