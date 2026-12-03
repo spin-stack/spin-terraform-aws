@@ -306,7 +306,14 @@ keep() {
   as-admin
   local marker
   marker=$(openssl rand -hex 16)
-  spin workspace create --name upgrade-kept --wait
+  # The CLI here is the release before's, so it speaks either create: up to v20261125.01 the name
+  # is --name and waiting is --wait; from v20261201.01 the name is the argument and waiting the
+  # default, and an older create given an argument ignores it and makes up a name.
+  if spin workspace create --help | grep -q -- '--name'; then
+    spin workspace create --name upgrade-kept --wait
+  else
+    spin workspace create upgrade-kept
+  fi
   spin exec upgrade-kept -- sh -c "printf %s ${marker} > /root/upgrade-marker && sync"
   spin workspace suspend upgrade-kept
   printf '%s' "${marker}" > "${RUNNER_TEMP}/upgrade-marker"
@@ -434,7 +441,7 @@ host-check() {
   set -euo pipefail
   as-admin
   local runner b64 out="${RUNNER_TEMP}/host-check.out" failed
-  spin workspace create --name host-check --wait
+  spin workspace create host-check
   # The runner the workspace names, not a runner list's workspace count: that count is the
   # runner's last heartbeat, which may not have seen a machine that has just started.
   runner=$(spin -o json workspace get host-check | jq -r 'select(.hostConnected) | .hostId // empty')
