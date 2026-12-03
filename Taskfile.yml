@@ -160,7 +160,7 @@ tasks:
       # this refuses those commits before they reach main.
       - testidentity -base origin/main
       - "{{.TOOLS_BIN}}/shellcheck hack/*.sh"
-      # spin-aws-dev, and hack/enroll, which only the fresh install's smoke runs, with go run.
+      # spin-aws-dev, and hack/enroll, which only the fresh install's smoke and walk run, with go run.
       - test -z "$(gofmt -l hack/enroll cmd)" || { gofmt -l hack/enroll cmd; echo 'gofmt -w hack/enroll cmd'; exit 1; }
       - go vet ./...
       # The fresh install's posture filters among them (hack/posture), which only that run feeds a
