@@ -222,32 +222,6 @@ jobs:
         timeout-minutes: 10
         run: task fresh-install -- posture
 
-      # The walk's sign-in, encrypted, then uploaded before the hold begins so that it can be
-      # downloaded while the run waits. Before the host check, which retires a runner.
-      - name: Walk sign-in
-        if: inputs.hold_minutes > 0
-        env:
-          WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
-        run: task fresh-install -- walk
-
-      - name: Upload the walk sign-in
-        if: inputs.hold_minutes > 0
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: walk-sign-in
-          path: ${{ runner.temp }}/walk/sign-in.json.age
-          if-no-files-found: error
-          retention-days: 1
-
-      # Cancelling the run ends it; the removal below runs either way. Its bound is the longest hold
-      # the check allows, and a little: the hold ends itself before.
-      - name: Hold
-        if: inputs.hold_minutes > 0
-        timeout-minutes: 125
-        env:
-          WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
-        run: task fresh-install:hold
-
       - name: Keep a workspace
         if: env.UPGRADE == 'true'
         timeout-minutes: 30
@@ -287,6 +261,34 @@ jobs:
         if: steps.cli.outputs.smoke == 'true'
         timeout-minutes: 20
         run: task fresh-install -- host-check
+
+      # The walk's sign-in, encrypted, then uploaded before the hold begins so that it can be
+      # downloaded while the run waits. After every check, so that nothing the walk does (a password
+      # changed signs the run's session out) fails one; the runner the host check retired is
+      # replaced when the walk's first workspace asks for one.
+      - name: Walk sign-in
+        if: inputs.hold_minutes > 0
+        env:
+          WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
+        run: task fresh-install -- walk
+
+      - name: Upload the walk sign-in
+        if: inputs.hold_minutes > 0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walk-sign-in
+          path: ${{ runner.temp }}/walk/sign-in.json.age
+          if-no-files-found: error
+          retention-days: 1
+
+      # Cancelling the run ends it; the removal below runs either way. Its bound is the longest hold
+      # the check allows, and a little: the hold ends itself before.
+      - name: Hold
+        if: inputs.hold_minutes > 0
+        timeout-minutes: 125
+        env:
+          WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
+        run: task fresh-install:hold
 
       # Everything below runs whatever happened above, on credentials of its own: the ones above may
       # have run out while a step waited.
