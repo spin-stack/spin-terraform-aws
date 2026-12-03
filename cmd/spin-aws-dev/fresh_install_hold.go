@@ -23,8 +23,8 @@ func freshInstallHoldCmd() *cobra.Command {
 		Use:   "hold",
 		Short: "Keep the installation for HOLD_MINUTES once its checks pass, for a walk through it",
 		Long: `A UX walk (spin-stack/spin#2249) runs on an installation of its own, never on one in daily use:
-the run holds the one it made for HOLD_MINUTES, after its checks and before the host check that
-retires a runner, then removes it as it removes any. Its sign-in leaves the run only encrypted to
+the run holds the one it made for HOLD_MINUTES once every check has passed, then removes it as it
+removes any. Its sign-in leaves the run only encrypted to
 WALK_AGE_RECIPIENT, as the artifact ` + walkArtifact + `.
 
 HOLD_MINUTES is a whole number from 0, unset or empty on a scheduled run, which holds nothing,
