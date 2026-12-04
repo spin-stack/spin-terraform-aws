@@ -273,6 +273,20 @@ walk() {
   rm "${RUNNER_TEMP}/walk.json"
 }
 
+# A procedure of the control plane, sent the JSON on stdin with any curl arguments after its name,
+# its answer on stdout. A refusal is said with the control plane's reason, which curl -f drops.
+spin-rpc() {
+  local out status
+  out=$(curl -sS -w '\n%{http_code}' -H 'Content-Type: application/json' "${@:2}" --data-binary @- "${SPIN_ENDPOINT}/$1")
+  status=${out##*$'\n'}
+  out=${out%$'\n'*}
+  if [ "${status}" != 200 ]; then
+    echo "::warning::$1 answered ${status}: ${out}" >&2
+    return 1
+  fi
+  printf '%s\n' "${out}"
+}
+
 # The walk's member, who signs in through an identity provider as anybody but the first
 # administrator does: an installation has no password account but theirs (spin-stack/spin#2252).
 # The provider is a Cognito user pool the run makes, its one user the member, with an address under
@@ -285,14 +299,16 @@ walk() {
 member() {
   set -euo pipefail
   umask 077
-  local email password pool out client secret provider auth login
+  local email password pool domain issuer out client secret token provider auth login
   email="member@${TF_VAR_domain}"
   password="Aa1!$(openssl rand -hex 24)"
   echo "::add-mask::${password}"
+  domain="spin-${TF_VAR_name}-walk-${GITHUB_RUN_ID}"
   pool=$(aws cognito-idp create-user-pool --pool-name "spin-${TF_VAR_name}-walk" --username-attributes email \
     --admin-create-user-config AllowAdminCreateUserOnly=true --user-pool-tags "${TF_VAR_tags}" \
     --query UserPool.Id --output text)
-  aws cognito-idp create-user-pool-domain --user-pool-id "${pool}" --domain "spin-${TF_VAR_name}-walk-${GITHUB_RUN_ID}" \
+  issuer="https://cognito-idp.${AWS_REGION}.amazonaws.com/${pool}"
+  aws cognito-idp create-user-pool-domain --user-pool-id "${pool}" --domain "${domain}" \
     --managed-login-version 1 > /dev/null
   out=$(aws cognito-idp create-user-pool-client --user-pool-id "${pool}" --client-name spin --generate-secret \
     --allowed-o-auth-flows-user-pool-client --allowed-o-auth-flows code --allowed-o-auth-scopes openid email profile \
@@ -304,23 +320,41 @@ member() {
     --user-attributes "Name=email,Value=${email}" Name=email_verified,Value=true "Name=name,Value=Walk Member" > /dev/null
   aws cognito-idp admin-set-user-password --user-pool-id "${pool}" --username "${email}" --password "${password}" --permanent
 
-  printf 'Authorization: Bearer %s\n' "$(cat "${RUNNER_TEMP}/session-token")" > "${RUNNER_TEMP}/bearer"
-  jq -n --arg i "https://cognito-idp.${AWS_REGION}.amazonaws.com/${pool}" --arg c "${client}" --arg s "${secret}" \
-    '{name: "Cognito", providerType: "oidc", issuerUrl: $i, clientId: $c, clientSecret: $s}' > "${RUNNER_TEMP}/provider.json"
-  provider=$(curl -fsS -H 'Content-Type: application/json' -H "@${RUNNER_TEMP}/bearer" --data-binary "@${RUNNER_TEMP}/provider.json" \
-    "${SPIN_ENDPOINT}/spin.v1.TeamService/CreateIdentityProvider" | jq -r '.provider.id // empty')
-  rm "${RUNNER_TEMP}/bearer" "${RUNNER_TEMP}/provider.json"
-  [ -n "${provider}" ]
-
-  auth=$(jq -n --arg p "${provider}" '{identityProviderId: $p}' | curl -fsS -H 'Content-Type: application/json' --data-binary @- \
-    "${SPIN_ENDPOINT}/spin.v1.AuthService/StartLogin" | jq -r '.authUrl // empty')
-  [ -n "${auth}" ]
-  # A new pool's domain answers within minutes, not at once.
+  # A new pool's domain comes up a minute or more after it is made, and the control plane's discovery
+  # looks up the token endpoint's host on that domain. Run 47432349721 asked at once, and the sign-in
+  # was refused with a 400. The control plane is asked only once Cognito says the domain is active and
+  # the token endpoint its configuration names answers here, so its resolver never keeps an answer
+  # that the name does not exist.
   for _ in $(seq 30); do
-    login=$(curl -sS -o /dev/null -w '%{redirect_url}' "${auth}") || login=""
-    [ -z "${login}" ] || break
+    if [ "$(aws cognito-idp describe-user-pool-domain --domain "${domain}" --query DomainDescription.Status --output text)" = ACTIVE ] &&
+      token=$(curl -fsS "${issuer}/.well-known/openid-configuration" | jq -er .token_endpoint) &&
+      curl -sS -o /dev/null "${token}"; then
+      break
+    fi
     sleep 10
   done
+
+  printf 'Authorization: Bearer %s\n' "$(cat "${RUNNER_TEMP}/session-token")" > "${RUNNER_TEMP}/bearer"
+  provider=$(jq -n --arg i "${issuer}" --arg c "${client}" --arg s "${secret}" \
+    '{name: "Cognito", providerType: "oidc", issuerUrl: $i, clientId: $c, clientSecret: $s}' |
+    spin-rpc spin.v1.TeamService/CreateIdentityProvider -H "@${RUNNER_TEMP}/bearer" | jq -r '.provider.id // empty') ||
+    provider=""
+  rm "${RUNNER_TEMP}/bearer"
+  [ -n "${provider}" ]
+
+  # Asked again for a minute: the control plane's resolver may be behind the runner's.
+  for _ in $(seq 6); do
+    if auth=$(jq -n --arg p "${provider}" '{identityProviderId: $p}' | spin-rpc spin.v1.AuthService/StartLogin |
+      jq -r '.authUrl // empty') && [ -n "${auth}" ]; then
+      break
+    fi
+    sleep 10
+  done
+  if [ -z "${auth}" ]; then
+    echo "::error::the control plane will not start a sign-in with the walk's provider: its answers are above"
+    exit 1
+  fi
+  login=$(curl -sS -o /dev/null -w '%{redirect_url}' "${auth}")
   case "${login}" in
     */login\?*) echo "the member signs in at Cognito's login page, which the control plane sends them to" ;;
     *)
