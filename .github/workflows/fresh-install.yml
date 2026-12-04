@@ -41,6 +41,9 @@
 # removed as any run's is, and a cancelled run ends the hold early. Its sign-in leaves the run only
 # as an artifact encrypted with age to the environment's variable WALK_AGE_RECIPIENT, kept a day:
 #   gh run download <run> -n walk-sign-in && age -d -i <identity> sign-in.json.age
+# An agent that walks reads it with a key of its own, made for the walk and never the owner's:
+#   age-keygen -o walk.key
+#   gh workflow run fresh-install.yml -f hold_minutes=90 -f walker_recipient="$(age-keygen -y walk.key)"
 # The watch waits for a held run as for any other: they share the concurrency group.
 name: Fresh install
 
@@ -58,6 +61,10 @@ on:
         description: Keep the installation this many minutes once its checks pass, for a walk (at most 120; not with upgrade)
         type: number
         default: 0
+      walker_recipient:
+        description: An age recipient of the walker's own, which a held run's sign-in is encrypted to beside the owner's
+        type: string
+        default: ""
 
 concurrency:
   group: fresh-install
@@ -123,6 +130,7 @@ jobs:
       - name: Hold check
         env:
           WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
+          WALKER_AGE_RECIPIENT: ${{ inputs.walker_recipient }}
         run: task fresh-install:hold:check
 
       # The newest release this commit can install in the region: an image of every role and its
@@ -271,6 +279,7 @@ jobs:
         if: inputs.hold_minutes > 0
         env:
           WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
+          WALKER_AGE_RECIPIENT: ${{ inputs.walker_recipient }}
         run: task fresh-install -- walk
 
       - name: Upload the walk sign-in
@@ -289,6 +298,7 @@ jobs:
         timeout-minutes: 125
         env:
           WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
+          WALKER_AGE_RECIPIENT: ${{ inputs.walker_recipient }}
         run: task fresh-install:hold
 
       # Everything below runs whatever happened above, on credentials of its own: the ones above may
