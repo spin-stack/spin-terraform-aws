@@ -273,6 +273,67 @@ walk() {
   rm "${RUNNER_TEMP}/walk.json"
 }
 
+# The walk's member, who signs in through an identity provider as anybody but the first
+# administrator does: an installation has no password account but theirs (spin-stack/spin#2252).
+# The provider is a Cognito user pool the run makes, its one user the member, with an address under
+# the installation's domain and a password made here, so the walk needs no account anybody made by
+# hand and keeps none past the run (fresh-install-remove.sh deletes the pool). It is the
+# installation's provider before the hold, checked as far as a browser goes before the person
+# types: the control plane reads its configuration, and Cognito takes the client and the callback
+# and shows its login page. Whether the member may log in stays the administrator's to say, from
+# the dashboard. Their address and password join the walk's sign-in, as member.
+member() {
+  set -euo pipefail
+  umask 077
+  local email password pool out client secret provider auth login
+  email="member@${TF_VAR_domain}"
+  password="Aa1!$(openssl rand -hex 24)"
+  echo "::add-mask::${password}"
+  pool=$(aws cognito-idp create-user-pool --pool-name "spin-${TF_VAR_name}-walk" --username-attributes email \
+    --admin-create-user-config AllowAdminCreateUserOnly=true --user-pool-tags "${TF_VAR_tags}" \
+    --query UserPool.Id --output text)
+  aws cognito-idp create-user-pool-domain --user-pool-id "${pool}" --domain "spin-${TF_VAR_name}-walk-${GITHUB_RUN_ID}" \
+    --managed-login-version 1 > /dev/null
+  out=$(aws cognito-idp create-user-pool-client --user-pool-id "${pool}" --client-name spin --generate-secret \
+    --allowed-o-auth-flows-user-pool-client --allowed-o-auth-flows code --allowed-o-auth-scopes openid email profile \
+    --supported-identity-providers COGNITO --callback-urls "${SPIN_ENDPOINT}/auth/callback" \
+    --query 'UserPoolClient.[ClientId,ClientSecret]' --output text)
+  read -r client secret <<< "${out}"
+  echo "::add-mask::${secret}"
+  aws cognito-idp admin-create-user --user-pool-id "${pool}" --username "${email}" --message-action SUPPRESS \
+    --user-attributes "Name=email,Value=${email}" Name=email_verified,Value=true "Name=name,Value=Walk Member" > /dev/null
+  aws cognito-idp admin-set-user-password --user-pool-id "${pool}" --username "${email}" --password "${password}" --permanent
+
+  printf 'Authorization: Bearer %s\n' "$(cat "${RUNNER_TEMP}/session-token")" > "${RUNNER_TEMP}/bearer"
+  jq -n --arg i "https://cognito-idp.${AWS_REGION}.amazonaws.com/${pool}" --arg c "${client}" --arg s "${secret}" \
+    '{name: "Cognito", providerType: "oidc", issuerUrl: $i, clientId: $c, clientSecret: $s}' > "${RUNNER_TEMP}/provider.json"
+  provider=$(curl -fsS -H 'Content-Type: application/json' -H "@${RUNNER_TEMP}/bearer" --data-binary "@${RUNNER_TEMP}/provider.json" \
+    "${SPIN_ENDPOINT}/spin.v1.TeamService/CreateIdentityProvider" | jq -r '.provider.id // empty')
+  rm "${RUNNER_TEMP}/bearer" "${RUNNER_TEMP}/provider.json"
+  [ -n "${provider}" ]
+
+  auth=$(jq -n --arg p "${provider}" '{identityProviderId: $p}' | curl -fsS -H 'Content-Type: application/json' --data-binary @- \
+    "${SPIN_ENDPOINT}/spin.v1.AuthService/StartLogin" | jq -r '.authUrl // empty')
+  [ -n "${auth}" ]
+  # A new pool's domain answers within minutes, not at once.
+  for _ in $(seq 30); do
+    login=$(curl -sS -o /dev/null -w '%{redirect_url}' "${auth}") || login=""
+    [ -z "${login}" ] || break
+    sleep 10
+  done
+  case "${login}" in
+    */login\?*) echo "the member signs in at Cognito's login page, which the control plane sends them to" ;;
+    *)
+      echo "::error::Cognito does not show the member its login page: the sign-in goes to '${login}'"
+      exit 1
+      ;;
+  esac
+
+  jq --arg e "${email}" --arg p "${password}" '. + {member: {email: $e, password: $p, provider: "Cognito"}}' \
+    "${RUNNER_TEMP}/walk.json" > "${RUNNER_TEMP}/walk.json.new"
+  mv "${RUNNER_TEMP}/walk.json.new" "${RUNNER_TEMP}/walk.json"
+}
+
 # `spin smoke` as the administrator signed in, with a key of their own, added with a passkey
 # (hack/enroll): `spin ssh-key add` confirms it in a browser, which a run has none of.
 smoke() {
@@ -488,9 +549,9 @@ why() {
 }
 
 case "${1:-}" in
-  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk | host-check | keep | upgrade | kept | why) "$1" ;;
+  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
   *)
-    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk|host-check|keep|upgrade|kept|why" >&2
+    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|member|walk|host-check|keep|upgrade|kept|why" >&2
     exit 2
     ;;
 esac
