@@ -287,9 +287,28 @@ spin-rpc() {
   printf '%s\n' "${out}"
 }
 
+# The walk's member's identity provider, made at the start of a held run, minutes before member
+# hands it to the installation: a Cognito user pool of its own and its domain. Inside the VPC a new
+# pool's domain resolves only minutes after Cognito calls it active and the runner reaches it. Run
+# 47445809343 made one and handed it over at 23:29; the control plane's resolver gave it no IPv4
+# address at 23:33, so the member's sign-in failed at the token exchange, and no address at all at
+# 23:37, and has answered since 23:40. The removal finds the pool by its name
+# (fresh-install-remove.sh), whatever the installation's state says.
+walk-pool() {
+  set -euo pipefail
+  local pool
+  pool=$(aws cognito-idp create-user-pool --pool-name "spin-${TF_VAR_name}-walk" --username-attributes email \
+    --admin-create-user-config AllowAdminCreateUserOnly=true --user-pool-tags "${TF_VAR_tags}" \
+    --query UserPool.Id --output text)
+  aws cognito-idp create-user-pool-domain --user-pool-id "${pool}" --domain "spin-${TF_VAR_name}-walk-${GITHUB_RUN_ID}" \
+    --managed-login-version 1 > /dev/null
+  echo "WALK_POOL=${pool}" >> "${GITHUB_ENV:-/dev/stdout}"
+  echo "WALK_POOL_MADE=$(date +%s)" >> "${GITHUB_ENV:-/dev/stdout}"
+}
+
 # The walk's member, who signs in through an identity provider as anybody but the first
 # administrator does: an installation has no password account but theirs (spin-stack/spin#2252).
-# The provider is a Cognito user pool the run makes, its one user the member, with an address under
+# The provider is walk-pool's Cognito user pool, its one user the member, with an address under
 # the installation's domain and a password made here, so the walk needs no account anybody made by
 # hand and keeps none past the run (fresh-install-remove.sh deletes the pool). It is the
 # installation's provider before the hold, checked as far as a browser goes before the person
@@ -299,17 +318,13 @@ spin-rpc() {
 member() {
   set -euo pipefail
   umask 077
-  local email password pool domain issuer out client secret token provider auth login
+  local email password pool domain issuer out client secret token provider auth login wait
   email="member@${TF_VAR_domain}"
   password="Aa1!$(openssl rand -hex 24)"
   echo "::add-mask::${password}"
+  pool=${WALK_POOL}
   domain="spin-${TF_VAR_name}-walk-${GITHUB_RUN_ID}"
-  pool=$(aws cognito-idp create-user-pool --pool-name "spin-${TF_VAR_name}-walk" --username-attributes email \
-    --admin-create-user-config AllowAdminCreateUserOnly=true --user-pool-tags "${TF_VAR_tags}" \
-    --query UserPool.Id --output text)
   issuer="https://cognito-idp.${AWS_REGION}.amazonaws.com/${pool}"
-  aws cognito-idp create-user-pool-domain --user-pool-id "${pool}" --domain "${domain}" \
-    --managed-login-version 1 > /dev/null
   out=$(aws cognito-idp create-user-pool-client --user-pool-id "${pool}" --client-name spin --generate-secret \
     --allowed-o-auth-flows-user-pool-client --allowed-o-auth-flows code --allowed-o-auth-scopes openid email profile \
     --supported-identity-providers COGNITO --callback-urls "${SPIN_ENDPOINT}/auth/callback" \
@@ -319,6 +334,15 @@ member() {
   aws cognito-idp admin-create-user --user-pool-id "${pool}" --username "${email}" --message-action SUPPRESS \
     --user-attributes "Name=email,Value=${email}" Name=email_verified,Value=true "Name=name,Value=Walk Member" > /dev/null
   aws cognito-idp admin-set-user-password --user-pool-id "${pool}" --username "${email}" --password "${password}" --permanent
+
+  # The control plane looks the domain up first when it is given the provider below, which waits
+  # until the domain is 15 minutes old (walk-pool says why). The steps between walk-pool and here
+  # took 6 minutes in run 47445809343, so a run as fast waits 9.
+  wait=$((WALK_POOL_MADE + 900 - $(date +%s)))
+  if [ "${wait}" -gt 0 ]; then
+    echo "the walk's identity provider's domain is resolved inside the VPC once it is 15 minutes old: waiting ${wait} s"
+    sleep "${wait}"
+  fi
 
   # A new pool's domain comes up a minute or more after it is made, and the control plane's discovery
   # looks up the token endpoint's host on that domain. Run 47432349721 asked at once, and the sign-in
@@ -583,9 +607,9 @@ why() {
 }
 
 case "${1:-}" in
-  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
+  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
   *)
-    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|member|walk|host-check|keep|upgrade|kept|why" >&2
+    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why" >&2
     exit 2
     ;;
 esac

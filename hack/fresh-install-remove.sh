@@ -279,7 +279,7 @@ unlisted() {
   fi
 }
 
-# The identity provider a held run makes for the walk's member (fresh-install.sh member): Cognito
+# The identity provider a held run makes for the walk's member (fresh-install.sh walk-pool): Cognito
 # user pools of the name it gives, in this region. No part of the installation's state, so removed
 # whatever that state says; each pool's domain first, since a pool with one refuses to go.
 walk_pools() {
