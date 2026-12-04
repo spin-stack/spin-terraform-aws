@@ -254,7 +254,8 @@ sign-in() {
   rm "${RUNNER_TEMP}/login.json" "${RUNNER_TEMP}/session.json"
 }
 
-# The walk's sign-in encrypted to WALK_AGE_RECIPIENT, which the run uploads as an artifact
+# The walk's sign-in encrypted to WALK_AGE_RECIPIENT, and to WALKER_AGE_RECIPIENT when the run was
+# given one (the walker's own, made for the walk), which the run uploads as an artifact
 # (fresh-install.yml): the repository is public, so it leaves the run no other way. The plaintext
 # goes once the encrypted copy is there. The smoke's passkey goes first, deleted with itself, so
 # that the walk's browser registers the account's first (hack/enroll -delete).
@@ -262,8 +263,13 @@ walk() {
   set -euo pipefail
   go run hack/enroll/main.go -delete -endpoint "${SPIN_ENDPOINT}" -token-file "${RUNNER_TEMP}/session-token" \
     -passkey "${RUNNER_TEMP}/passkey.json"
+  # shellcheck disable=SC2153 # the owner's, beside the walker's: two names, both the workflow's
+  local to=(-r "${WALK_AGE_RECIPIENT}")
+  if [ -n "${WALKER_AGE_RECIPIENT:-}" ]; then
+    to+=(-r "${WALKER_AGE_RECIPIENT}")
+  fi
   mkdir -p "${RUNNER_TEMP}/walk"
-  age -r "${WALK_AGE_RECIPIENT}" -o "${RUNNER_TEMP}/walk/sign-in.json.age" "${RUNNER_TEMP}/walk.json"
+  age "${to[@]}" -o "${RUNNER_TEMP}/walk/sign-in.json.age" "${RUNNER_TEMP}/walk.json"
   rm "${RUNNER_TEMP}/walk.json"
 }
 

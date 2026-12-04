@@ -7,16 +7,21 @@ import (
 	"testing"
 )
 
-const recipient = "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"
+const (
+	recipient = "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"
+	walker    = "age1zvkyg2lqzraa2lnjvqej32nkuu0ues2s82hzrye869xeexvn73equnujwj"
+)
 
-// holding sets what the workflow passes the hold, and puts an age that refuses every recipient
-// but the one above; it returns the calls.
+// holding sets what the workflow passes the hold, the walker's recipient none, and puts an age
+// that refuses every recipient but the two above; it returns the calls.
 func holding(t *testing.T, minutes, upgrade, to string) string {
 	t.Helper()
 	t.Setenv("HOLD_MINUTES", minutes)
 	t.Setenv("UPGRADE", upgrade)
 	t.Setenv("WALK_AGE_RECIPIENT", to)
-	return fakes(t, map[string]string{"age": `[ "$2" = ` + recipient + ` ] || { echo "age: error: unknown recipient type" >&2; exit 1; }`})
+	t.Setenv("WALKER_AGE_RECIPIENT", "")
+	return fakes(t, map[string]string{"age": `case "$2" in ` + recipient + ` | ` + walker + `) ;;
+  *) echo "age: error: unknown recipient type" >&2; exit 1 ;; esac`})
 }
 
 func TestTheHoldCheckPassesWhatAHeldRunCanDo(t *testing.T) {
@@ -51,6 +56,31 @@ func TestTheHoldCheckRefusesWhatAHeldRunCannotDo(t *testing.T) {
 		stdout, stderr, status := verb(t, "fresh-install", "hold", "--check")
 		if status != 1 || !strings.Contains(stderr, tc.says) {
 			t.Errorf("HOLD_MINUTES=%q UPGRADE=%q: exit %d: %s%s", tc.minutes, tc.upgrade, status, stdout, stderr)
+		}
+	}
+}
+
+// A walker's recipient is checked as the owner's is, and is refused with nothing held to sign in to.
+func TestTheHoldCheckTakesAWalkersRecipient(t *testing.T) {
+	calls := holding(t, "30", "false", recipient)
+	t.Setenv("WALKER_AGE_RECIPIENT", walker)
+	stdout, stderr, status := verb(t, "fresh-install", "hold", "--check")
+	if status != 0 || !strings.HasPrefix(stdout, "holding the installation 30 minutes") {
+		t.Errorf("exit %d: %s%s", status, stdout, stderr)
+	}
+	if ran := read(t, calls); ran != "age -r "+recipient+"\nage -r "+walker+"\n" {
+		t.Errorf("ran %q", ran)
+	}
+	for _, tc := range []struct{ minutes, walker, says string }{
+		{"30", "age1nope", "walker_recipient is not a recipient age can encrypt to"},
+		{"0", walker, "walker_recipient is set and hold_minutes is 0"},
+		{"", walker, "walker_recipient is set and hold_minutes is 0"},
+	} {
+		holding(t, tc.minutes, "false", recipient)
+		t.Setenv("WALKER_AGE_RECIPIENT", tc.walker)
+		stdout, stderr, status := verb(t, "fresh-install", "hold", "--check")
+		if status != 1 || !strings.Contains(stderr, tc.says) {
+			t.Errorf("HOLD_MINUTES=%q WALKER_AGE_RECIPIENT=%q: exit %d: %s%s", tc.minutes, tc.walker, status, stdout, stderr)
 		}
 	}
 }
