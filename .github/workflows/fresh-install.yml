@@ -41,8 +41,9 @@
 # removed as any run's is, and a cancelled run ends the hold early. Its sign-in leaves the run only
 # as an artifact encrypted with age to the environment's variable WALK_AGE_RECIPIENT, kept a day:
 #   gh run download <run> -n walk-sign-in && age -d -i <identity> sign-in.json.age
-# An agent that walks reads it with a key of its own, made for the walk and never the owner's:
-#   age-keygen -o walk.key
+# An agent that walks reads it with a key of its own, made for the walk and never the owner's, of
+# the kind the owner's is (age refuses to mix post-quantum and classic; the owner's is classic):
+#   age-keygen -pq=false -o walk.key
 #   gh workflow run fresh-install.yml -f hold_minutes=90 -f walker_recipient="$(age-keygen -y walk.key)"
 # The watch waits for a held run as for any other: they share the concurrency group.
 # The sign-in names the walk's member too, an address and a password at the Cognito user pool the

@@ -87,8 +87,9 @@ func parseHold(minutes, upgrade, recipient, walker string) (hold, error) {
 	return hold{minutes: n, recipient: recipient, walker: walker}, nil
 }
 
-// checkHold proves each recipient by encrypting nothing to it, which is all age needs to refuse one
-// it cannot use.
+// checkHold proves the recipients by encrypting nothing to them, which is all age needs to refuse
+// one it cannot use. The walker's is proved beside the owner's, as walk encrypts: age refuses to
+// mix a post-quantum recipient with a classic one, which each alone would pass.
 func checkHold(p programs, h hold) error {
 	if h.minutes == 0 {
 		say(p, "no hold: the installation is removed once its checks end")
@@ -98,8 +99,9 @@ func checkHold(p programs, h hold) error {
 		return fmt.Errorf("WALK_AGE_RECIPIENT is not a recipient age can encrypt to: %w", err)
 	}
 	if h.walker != "" {
-		if _, err := p.read("age", "-r", h.walker); err != nil {
-			return fmt.Errorf("walker_recipient is not a recipient age can encrypt to: %w", err)
+		if _, err := p.read("age", "-r", h.recipient, "-r", h.walker); err != nil {
+			return fmt.Errorf("walker_recipient is not a recipient age can encrypt to beside WALK_AGE_RECIPIENT, "+
+				"which takes one of the same kind, post-quantum or classic (age-keygen -pq=false): %w", err)
 		}
 	}
 	say(p, "holding the installation %d minutes once its checks pass", h.minutes)

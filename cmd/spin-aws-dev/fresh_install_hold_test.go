@@ -10,18 +10,28 @@ import (
 const (
 	recipient = "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"
 	walker    = "age1zvkyg2lqzraa2lnjvqej32nkuu0ues2s82hzrye869xeexvn73equnujwj"
+	// A post-quantum recipient, which age takes alone and refuses beside a classic one.
+	pqWalker = "age1pq1walker"
 )
 
 // holding sets what the workflow passes the hold, the walker's recipient none, and puts an age
-// that refuses every recipient but the two above; it returns the calls.
+// that knows the recipients above and nothing else, as age does; it returns the calls.
 func holding(t *testing.T, minutes, upgrade, to string) string {
 	t.Helper()
 	t.Setenv("HOLD_MINUTES", minutes)
 	t.Setenv("UPGRADE", upgrade)
 	t.Setenv("WALK_AGE_RECIPIENT", to)
 	t.Setenv("WALKER_AGE_RECIPIENT", "")
-	return fakes(t, map[string]string{"age": `case "$2" in ` + recipient + ` | ` + walker + `) ;;
-  *) echo "age: error: unknown recipient type" >&2; exit 1 ;; esac`})
+	return fakes(t, map[string]string{"age": `classic= pq=
+while [ $# -gt 0 ]; do
+  case "$1 $2" in
+    "-r ` + recipient + `" | "-r ` + walker + `") classic=1 ;;
+    "-r ` + pqWalker + `") pq=1 ;;
+    -r*) echo "age: error: unknown recipient type" >&2; exit 1 ;;
+  esac
+  shift 2
+done
+[ -z "$classic" ] || [ -z "$pq" ] || { echo "age: error: incompatible recipients" >&2; exit 1; }`})
 }
 
 func TestTheHoldCheckPassesWhatAHeldRunCanDo(t *testing.T) {
@@ -60,7 +70,8 @@ func TestTheHoldCheckRefusesWhatAHeldRunCannotDo(t *testing.T) {
 	}
 }
 
-// A walker's recipient is checked as the owner's is, and is refused with nothing held to sign in to.
+// A walker's recipient is checked beside the owner's, as the walk encrypts to both, and is refused
+// with nothing held to sign in to.
 func TestTheHoldCheckTakesAWalkersRecipient(t *testing.T) {
 	calls := holding(t, "30", "false", recipient)
 	t.Setenv("WALKER_AGE_RECIPIENT", walker)
@@ -68,11 +79,12 @@ func TestTheHoldCheckTakesAWalkersRecipient(t *testing.T) {
 	if status != 0 || !strings.HasPrefix(stdout, "holding the installation 30 minutes") {
 		t.Errorf("exit %d: %s%s", status, stdout, stderr)
 	}
-	if ran := read(t, calls); ran != "age -r "+recipient+"\nage -r "+walker+"\n" {
+	if ran := read(t, calls); ran != "age -r "+recipient+"\nage -r "+recipient+" -r "+walker+"\n" {
 		t.Errorf("ran %q", ran)
 	}
 	for _, tc := range []struct{ minutes, walker, says string }{
 		{"30", "age1nope", "walker_recipient is not a recipient age can encrypt to"},
+		{"30", pqWalker, "which takes one of the same kind, post-quantum or classic (age-keygen -pq=false)"},
 		{"0", walker, "walker_recipient is set and hold_minutes is 0"},
 		{"", walker, "walker_recipient is set and hold_minutes is 0"},
 	} {
