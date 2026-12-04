@@ -42,6 +42,8 @@
 # as an artifact encrypted with age to the environment's variable WALK_AGE_RECIPIENT, kept a day:
 #   gh run download <run> -n walk-sign-in && age -d -i <identity> sign-in.json.age
 # The watch waits for a held run as for any other: they share the concurrency group.
+# The sign-in names the walk's member too, an address and a password at the Cognito user pool the
+# run makes the installation's identity provider (spin-stack/spin#2252); the removal deletes it.
 name: Fresh install
 
 on:
@@ -261,6 +263,22 @@ jobs:
         if: steps.cli.outputs.smoke == 'true'
         timeout-minutes: 20
         run: task fresh-install -- host-check
+
+      # The walk's member signs in through an identity provider, as everybody but the first
+      # administrator does: a Cognito user pool the run makes and registers with the installation,
+      # which the removal deletes with it (hack/fresh-install.sh member). In the account, on
+      # credentials of its own: the ones above may have run out while the checks ran.
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        if: inputs.hold_minutes > 0
+        with:
+          role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - name: Walk member
+        if: inputs.hold_minutes > 0
+        timeout-minutes: 10
+        run: task fresh-install -- member
 
       # The walk's sign-in, encrypted, then uploaded before the hold begins so that it can be
       # downloaded while the run waits. After every check, so that nothing the walk does (a password

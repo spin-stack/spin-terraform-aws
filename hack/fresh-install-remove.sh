@@ -13,7 +13,9 @@
 #   4. Everything looked for again, and anything found a failure: a removal that says it finished has
 #      left nothing, including what the tagging API does not answer for.
 #
-# A destroy that leaves something is tried a second time, with what runs stopped first.
+# A destroy that leaves something is tried a second time, with what runs stopped first. The walk's
+# identity provider, the Cognito user pool a held run makes, goes before any of it: it is no part of
+# the installation's state.
 #
 # --list only asks step 4's question, removing nothing (hack/fresh-install-watch.sh).
 #
@@ -270,6 +272,41 @@ unlisted() {
   else
     fail "the installation's machines could not be listed"
   fi
+  if out=$(walk_pools); then
+    for out in ${out}; do fail "left behind: the walk's identity provider, Cognito user pool ${out}"; done
+  else
+    fail "the walk's identity providers could not be listed"
+  fi
+}
+
+# The identity provider a held run makes for the walk's member (fresh-install.sh member): Cognito
+# user pools of the name it gives, in this region. No part of the installation's state, so removed
+# whatever that state says; each pool's domain first, since a pool with one refuses to go.
+walk_pools() {
+  aws cognito-idp list-user-pools --max-results 60 --query "UserPools[?Name=='spin-${name}-walk'].Id" --output text
+}
+
+remove_walk_pools() {
+  local pools pool domain
+  if ! pools=$(walk_pools); then
+    fail "the walk's identity providers could not be listed"
+    return
+  fi
+  for pool in ${pools}; do
+    if ! domain=$(aws cognito-idp describe-user-pool --user-pool-id "${pool}" --query UserPool.Domain --output text); then
+      fail "the walk's identity provider ${pool} could not be described"
+      continue
+    fi
+    if [ "${domain}" != None ] && ! aws cognito-idp delete-user-pool-domain --user-pool-id "${pool}" --domain "${domain}"; then
+      fail "the domain ${domain} of the walk's identity provider ${pool} was not deleted"
+      continue
+    fi
+    if aws cognito-idp delete-user-pool --user-pool-id "${pool}"; then
+      echo "the walk's identity provider ${pool} deleted"
+    else
+      fail "the walk's identity provider ${pool} was not deleted"
+    fi
+  done
 }
 
 # 0 on, 1 off, 2 cannot tell.
@@ -371,6 +408,8 @@ bootstrap() {
     fail "EBS encryption by default was not turned off in ${region}"
   fi
 }
+
+remove_walk_pools
 
 left=""
 read_state=true
