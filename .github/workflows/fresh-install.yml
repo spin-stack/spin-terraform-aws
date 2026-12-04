@@ -191,6 +191,14 @@ jobs:
           TF_VAR_publish_regions: '["us-west-2", "us-east-1"]'
         run: task fresh-install -- bootstrap
 
+      # The walk's member's identity provider, a Cognito user pool, made while the installation is:
+      # its domain resolves inside the VPC only minutes after it is made (hack/fresh-install.sh
+      # walk-pool). After Bootstrap, so that the removal runs for it whatever fails next.
+      - name: Walk pool
+        if: inputs.hold_minutes > 0
+        timeout-minutes: 5
+        run: task fresh-install -- walk-pool
+
       - name: Install
         id: install
         timeout-minutes: 30
@@ -274,9 +282,10 @@ jobs:
         run: task fresh-install -- host-check
 
       # The walk's member signs in through an identity provider, as everybody but the first
-      # administrator does: a Cognito user pool the run makes and registers with the installation,
-      # which the removal deletes with it (hack/fresh-install.sh member). In the account, on
-      # credentials of its own: the ones above may have run out while the checks ran.
+      # administrator does: the Cognito user pool Walk pool made, registered with the installation
+      # once its domain is 15 minutes old, which the removal deletes with it (hack/fresh-install.sh
+      # member). In the account, on credentials of its own: the ones above may have run out while
+      # the checks ran.
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         if: inputs.hold_minutes > 0
         with:
@@ -286,7 +295,7 @@ jobs:
 
       - name: Walk member
         if: inputs.hold_minutes > 0
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: task fresh-install -- member
 
       # The walk's sign-in, encrypted, then uploaded before the hold begins so that it can be
