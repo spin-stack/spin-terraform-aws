@@ -123,7 +123,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Install go-tools' task
-        uses: spin-stack/go-tools@116dfa6befab594f25ad4553e375061e3fa80f27 # v20261128.01
+        uses: spin-stack/go-tools@d16be7bf91b03b228e6e2caeb2fdf1c53254010f # v20261129.06
 
       - name: Tools
         run: task fresh-install:tools
@@ -155,7 +155,7 @@ jobs:
         id: cli
         run: task fresh-install -- cli
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
@@ -286,7 +286,7 @@ jobs:
       # once its domain is 15 minutes old, which the removal deletes with it (hack/fresh-install.sh
       # member). In the account, on credentials of its own: the ones above may have run out while
       # the checks ran.
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         if: inputs.hold_minutes > 0
         with:
           role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
@@ -331,7 +331,7 @@ jobs:
 
       # Everything below runs whatever happened above, on credentials of its own: the ones above may
       # have run out while a step waited.
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         if: always() && steps.bootstrap.outcome != 'skipped'
         with:
           role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
