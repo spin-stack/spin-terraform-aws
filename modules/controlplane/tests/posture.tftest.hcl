@@ -1087,9 +1087,10 @@ run "the_roles" {
 }
 
 # The workspaces' identity is signed by the hosts, with a key KMS made for the control plane without
-# its plaintext and opens only to a runner of this image: the control plane may make the pair
-# unseen and grant it, and is denied opening it or making one it knows; its own role grants it no
-# KMS action at all; and its document names the key and the role it grants it under.
+# its plaintext and opens only to a runner of this image: the control plane may make the P-384 pair
+# unseen and grant it, and is denied opening it or making one it knows; it sees a data key only as
+# it makes a generation's git-signing CA, which it then cannot open either; its own role grants it
+# no KMS action at all; and its document names the key and the role it grants it under.
 run "a_workspaces_identity_key_is_opened_only_by_an_attested_runner" {
   command = plan
 
@@ -1103,7 +1104,7 @@ run "a_workspaces_identity_key_is_opened_only_by_an_attested_runner" {
       s.effect == "Deny" || (!contains(s.actions, "kms:Decrypt") && !contains(s.actions, "kms:*")) || (
         toset(s.actions) == toset(["kms:Decrypt"]) &&
         alltrue([for p in s.principals : toset(p.identifiers) == toset(["arn:aws:iam::123456789012:role/spin-us-east-2-identity-keys"])]) &&
-        anytrue([for c in s.condition : c.variable == "kms:EncryptionContext:spin:purpose" && toset(c.values) == toset(["identity-issuer"])]) &&
+        anytrue([for c in s.condition : c.variable == "kms:EncryptionContext:spin:purpose" && toset(c.values) == toset(["identity-issuer", "identity-ssh-ca"])]) &&
         anytrue([for c in s.condition : c.variable == "kms:RecipientAttestation:NitroTPMPCR4" && toset(c.values) == toset([var.image_measurements["runner"][0].pcr4])]) &&
         anytrue([for c in s.condition : c.variable == "kms:RecipientAttestation:NitroTPMPCR7" && toset(c.values) == toset([var.image_measurements["runner"][0].pcr7])]) &&
         anytrue([for c in s.condition : c.variable == "kms:RecipientAttestation:NitroTPMPCR12" && toset(c.values) == toset([var.image_measurements["runner"][0].pcr12])])
@@ -1122,17 +1123,28 @@ run "a_workspaces_identity_key_is_opened_only_by_an_attested_runner" {
     condition = anytrue([for s in data.aws_iam_policy_document.identity_key.statement :
       s.effect == "Deny" && length(s.condition) == 0 &&
       anytrue([for p in s.principals : contains(p.identifiers, "arn:aws:iam::123456789012:role/spin-us-east-2-controlplane")]) &&
-    alltrue([for a in ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKeyPair", "kms:ReEncryptFrom", "kms:ReEncryptTo"] : contains(s.actions, a)])])
+    alltrue([for a in ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKeyPair", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncryptFrom", "kms:ReEncryptTo"] : contains(s.actions, a)])])
     error_message = "the control plane's role is not denied opening the identity key, or making one it knows"
+  }
+  assert {
+    condition = anytrue([for s in data.aws_iam_policy_document.identity_key.statement :
+      s.effect == "Deny" && toset(s.actions) == toset(["kms:GenerateDataKey"]) &&
+      anytrue([for p in s.principals : contains(p.identifiers, "arn:aws:iam::123456789012:role/spin-us-east-2-controlplane")]) &&
+      length(s.condition) == 1 &&
+    anytrue([for c in s.condition : c.test == "StringNotEquals" && c.variable == "kms:EncryptionContext:spin:purpose" && toset(c.values) == toset(["identity-ssh-ca"])])])
+    error_message = "the control plane's role is not denied a data key it sees under any context but the git-signing CA's"
   }
   assert {
     condition = alltrue([for s in data.aws_iam_policy_document.identity_key.statement :
       s.effect == "Deny" || !anytrue([for p in s.principals : contains(p.identifiers, "arn:aws:iam::123456789012:role/spin-us-east-2-controlplane")]) || (
         toset(s.actions) == toset(["kms:GenerateDataKeyPairWithoutPlaintext"]) &&
-        anytrue([for c in s.condition : c.variable == "kms:DataKeyPairSpec" && toset(c.values) == toset(["ECC_NIST_P256"])]) &&
+        anytrue([for c in s.condition : c.variable == "kms:DataKeyPairSpec" && toset(c.values) == toset(["ECC_NIST_P384"])]) &&
         anytrue([for c in s.condition : c.variable == "kms:EncryptionContext:spin:purpose" && toset(c.values) == toset(["identity-issuer"])])
+        ) || (
+        toset(s.actions) == toset(["kms:GenerateDataKey"]) &&
+        anytrue([for c in s.condition : c.test == "StringEquals" && c.variable == "kms:EncryptionContext:spin:purpose" && toset(c.values) == toset(["identity-ssh-ca"])])
     )])
-    error_message = "the control plane may do more with the identity key than make a P-256 pair unseen"
+    error_message = "the control plane may do more with the identity key than make a P-384 pair unseen and a git-signing CA's seed"
   }
   assert {
     condition = alltrue([for s in data.aws_iam_policy_document.controlplane.statement :
