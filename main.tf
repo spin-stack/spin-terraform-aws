@@ -45,6 +45,15 @@ module "controlplane" {
   encryption_key_versions = var.encryption_key_versions
   # The identity keys relying parties trust past the first, which only a rotation changes.
   identity_keys = var.identity_keys
+  # Who runs the database: the control plane on its machine, or its owner on Aurora.
+  database_mode                 = var.database_mode
+  database_name                 = var.database_name
+  database_user                 = var.database_user
+  database_min_acu              = var.database_min_acu
+  database_max_acu              = var.database_max_acu
+  existing_database_endpoint    = var.existing_database_endpoint
+  existing_database_secret_name = var.existing_database_secret_name
+  existing_database_cidrs       = var.existing_database_cidrs
 }
 
 module "runners" {

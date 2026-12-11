@@ -53,8 +53,10 @@ locals {
     # The platform (spin's internal/provider): hosts join by who they are, with their IAM role.
     provider = "aws"
     # The database is on this machine; what outlives the machine is its archive, which the
-    # database cannot name for itself. No endpoint: AWS's S3, through the VPC's endpoint.
-    database = {
+    # database cannot name for itself. No endpoint: AWS's S3, through the VPC's endpoint. Or it is
+    # its owner's (database.tf), which spin refuses beside an archive or a handover. Merged, as each
+    # is an object of its own shape.
+    database = merge(local.external_database ? null : {
       archive = {
         bucket = aws_s3_bucket.database.bucket
         region = local.region
@@ -65,7 +67,15 @@ locals {
         bucket = aws_s3_bucket.database_handover.bucket
         region = local.region
       }
-    }
+      }, local.external_database ? {
+      external = {
+        endpoint  = "${local.database.host}:${local.database.port}"
+        name      = local.database.name
+        user      = local.database.user
+        secret_at = "ssm://${local.database_secret_parameter}?region=${local.region}"
+        ca_at     = "s3://${local.documents_bucket}/${local.database.ca_key}?region=${local.region}"
+      }
+    } : null)
     # Agreed with KMS at every start by a machine whose NitroTPM proves this release's image
     # (attested_key.tf): named here, held nowhere. One key per version, all from the one KMS key.
     encryption_key_attested = { key = aws_kms_key.encryption.arn, versions = var.encryption_key_versions }

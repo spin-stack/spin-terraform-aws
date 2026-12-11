@@ -138,6 +138,19 @@ output "database_handover_bucket" {
   value       = aws_s3_bucket.database_handover.bucket
 }
 
+output "database" {
+  description = "The database its owner runs (database_mode aurora or existing), as the control plane reaches it: the writer's host and port, the database's name, the user it signs in as, the Secrets Manager secret holding that user's password by name and ARN, and the S3 object of the RDS CA bundle its certificate is checked against. Null when the database is the control plane's own (embedded)."
+  value = local.external_database ? {
+    host        = local.database.host
+    port        = local.database.port
+    name        = local.database.name
+    user        = local.database.user
+    secret_name = local.database.secret_name
+    secret_arn  = local.database.secret_arn
+    ca          = "s3://${local.documents_bucket}/${local.database.ca_key}"
+  } : null
+}
+
 output "controlplane_group" {
   description = "The control plane's group of one. `aws autoscaling start-instance-refresh --auto-scaling-group-name <this>` replaces its machine beside itself; its machine is reached with `aws ssm start-session`, as the proxy's is."
   value       = aws_autoscaling_group.controlplane.name

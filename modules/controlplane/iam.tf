@@ -177,6 +177,46 @@ data "aws_iam_policy_document" "controlplane" {
     resources = [for p in [local.installation_parameter, local.ca_parameter, local.admin_password_parameter] :
     "${local.arn}:ssm:${local.region}:${local.account}:parameter${p}"]
   }
+  # A database its owner runs (database.tf): its password, through the parameter store's reference
+  # to the secret, which reads the secret as this role and decrypts it through Secrets Manager; and
+  # the CA its certificate is checked against.
+  dynamic "statement" {
+    for_each = local.external_database ? [local.database] : []
+    content {
+      sid       = "ItsDatabasesSecret"
+      actions   = ["ssm:GetParameter"]
+      resources = ["${local.arn}:ssm:${local.region}:${local.account}:parameter${local.database_secret_parameter}"]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.external_database ? [local.database] : []
+    content {
+      sid       = "ItsDatabasesSecretValue"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [statement.value.secret_arn]
+    }
+  }
+  dynamic "statement" {
+    for_each = local.aurora || length(data.aws_kms_key.existing_secret) > 0 ? [local.database] : []
+    content {
+      sid       = "ItsDatabasesSecretKey"
+      actions   = ["kms:Decrypt"]
+      resources = [statement.value.secret_key]
+      condition {
+        test     = "StringEquals"
+        variable = "kms:ViaService"
+        values   = ["secretsmanager.${local.region}.amazonaws.com"]
+      }
+    }
+  }
+  dynamic "statement" {
+    for_each = aws_s3_object.database_ca
+    content {
+      sid       = "ItsDatabasesCA"
+      actions   = ["s3:GetObject"]
+      resources = ["${local.arn}:s3:::${local.documents_bucket}/${statement.value.key}"]
+    }
+  }
   # Its own name in the internal zone, and nothing else there: what a new machine takes when it
   # takes the installation over.
   statement {

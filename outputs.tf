@@ -135,6 +135,11 @@ output "runners_group" {
   value       = local.default_runners
 }
 
+output "database" {
+  description = "The database its owner runs, as the control plane reaches it - host, port, name, user, the secret holding the password by name and ARN, and the RDS CA bundle's S3 object - or null when the database is the control plane's own."
+  value       = module.controlplane.database
+}
+
 output "controlplane" {
   description = "Everything modules/controlplane outputs."
   value       = module.controlplane
