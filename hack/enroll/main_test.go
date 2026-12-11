@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
@@ -62,8 +62,8 @@ func TestDeletePasskeySignsItsOwnDeletion(t *testing.T) {
 				return
 			}
 			clientHash := sha256.Sum256(s.ClientDataJSON)
-			digest := sha256.Sum256(append(append([]byte{}, s.AuthenticatorData...), clientHash[:]...))
-			if !ecdsa.VerifyASN1(&a.key.PublicKey, digest[:], s.Signature) {
+			signed := append(append([]byte{}, s.AuthenticatorData...), clientHash[:]...)
+			if !ed25519.Verify(a.key.Public().(ed25519.PublicKey), signed, s.Signature) {
 				http.Error(w, "the assertion's signature does not verify", http.StatusForbidden)
 				return
 			}
