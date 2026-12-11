@@ -223,6 +223,12 @@ resource "aws_autoscaling_group" "controlplane" {
     # The database's archive, which the first boot starts and every later one restores from.
     aws_s3_bucket_policy.database,
     aws_s3_bucket_object_lock_configuration.database,
+    # Or the database its owner runs, the CA its certificate is checked against, and the way to it
+    # (database.tf): none of them while the database is its own.
+    aws_rds_cluster_instance.database,
+    aws_s3_object.database_ca,
+    aws_vpc_security_group_egress_rule.controlplane_to_database,
+    aws_vpc_security_group_egress_rule.controlplane_to_existing_database,
     # Where a root shell's recordings are kept, locked: no shell opens on a bucket without it.
     aws_s3_bucket_object_lock_configuration.logs,
     aws_iam_role_policy.controlplane,

@@ -2284,3 +2284,213 @@ run "a_role_writes_only_its_own_boots" {
     error_message = "a role's boot log policy reaches streams other than its own role's"
   }
 }
+
+# A database its owner runs (database.tf), as the account would answer for it: the region's RDS CA
+# bundle, an Aurora cluster's writer and the secret RDS keeps its master user's password in, and an
+# existing cluster's secret under a key of the account's own.
+override_data {
+  target = data.http.rds_ca
+  values = { status_code = 200, response_body = "-----BEGIN CERTIFICATE-----\nAmazon RDS us-east-2 Root CA ECC384 G1\n-----END CERTIFICATE-----\n" }
+}
+
+override_resource {
+  target = aws_kms_key.database
+  values = { arn = "arn:aws:kms:us-east-2:123456789012:key/database" }
+}
+
+override_resource {
+  target = aws_rds_cluster.database
+  values = {
+    endpoint           = "spin-database.cluster-c0spin.us-east-2.rds.amazonaws.com"
+    master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:rds!cluster-0spin-AbC123", kms_key_id = "arn:aws:kms:us-east-2:123456789012:key/database", secret_status = "active" }]
+  }
+}
+
+override_data {
+  target = data.aws_secretsmanager_secret.existing
+  values = { arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:spin/database-XyZ789", kms_key_id = "alias/spin-database" }
+}
+
+override_data {
+  target = data.aws_kms_key.existing_secret
+  values = { arn = "arn:aws:kms:us-east-2:123456789012:key/existing" }
+}
+
+# By default the database is the control plane's own: nothing of a cluster is made, read or granted.
+run "the_database_is_the_control_planes_own_by_default" {
+  command = plan
+
+  assert {
+    condition = (
+      length(aws_rds_cluster.database) == 0 && length(aws_rds_cluster_instance.database) == 0 &&
+      length(aws_security_group.database) == 0 && length(aws_kms_key.database) == 0 &&
+      length(data.http.rds_ca) == 0 && length(aws_s3_object.database_ca) == 0 &&
+      output.database == null
+    )
+    error_message = "an installation that did not ask for a database of its owner's makes, reads or names one"
+  }
+  assert {
+    condition = !anytrue([for d in [data.aws_iam_policy_document.controlplane, data.aws_iam_policy_document.boundary] :
+    anytrue([for s in d.statement : startswith(s.sid, "ItsDatabases") || s.sid == "TheDatabasesSecretIsTheControlPlanes"])])
+    error_message = "the control plane is granted a database secret it has none of"
+  }
+}
+
+# Aurora: the control plane is told the cluster as spin's database.external, with no archive or
+# handover beside it, and alone reads its password; the cluster takes nothing but TLS from nothing
+# but the control plane.
+run "an_aurora_cluster_is_the_control_planes_alone" {
+  command = plan
+
+  variables {
+    database_mode = "aurora"
+  }
+
+  override_resource {
+    target = aws_security_group.controlplane
+    values = { id = "sg-0controlplane" }
+  }
+
+  override_resource {
+    target = aws_security_group.database
+    values = { id = "sg-0database" }
+  }
+
+  override_resource {
+    target = aws_s3_bucket.documents
+    values = { id = "spin-docs-123456789012-us-east-2" }
+  }
+
+  assert {
+    condition = local.controlplane_document.database == {
+      external = {
+        endpoint  = "spin-database.cluster-c0spin.us-east-2.rds.amazonaws.com:5432"
+        name      = "spin"
+        user      = "spin"
+        secret_at = "ssm:///aws/reference/secretsmanager/rds!cluster-0spin?region=us-east-2"
+        ca_at     = "s3://spin-docs-123456789012-us-east-2/rds-ca.pem?region=us-east-2"
+      }
+    }
+    error_message = "the control plane is not told the cluster as database.external alone"
+  }
+  assert {
+    condition = (
+      aws_s3_object.database_ca[0].bucket == "spin-docs-123456789012-us-east-2" &&
+      aws_s3_object.database_ca[0].key == "rds-ca.pem" &&
+      aws_s3_object.database_ca[0].content == data.http.rds_ca[0].response_body &&
+      data.http.rds_ca[0].url == "https://truststore.pki.rds.amazonaws.com/us-east-2/us-east-2-bundle.pem"
+    )
+    error_message = "the region's RDS CA bundle is not where the control plane's document says"
+  }
+  assert {
+    condition = (
+      aws_rds_cluster.database[0].engine == "aurora-postgresql" &&
+      aws_rds_cluster.database[0].engine_version == "18" &&
+      aws_rds_cluster.database[0].storage_encrypted &&
+      aws_rds_cluster.database[0].kms_key_id == "arn:aws:kms:us-east-2:123456789012:key/database" &&
+      aws_rds_cluster.database[0].manage_master_user_password &&
+      aws_rds_cluster.database[0].master_user_secret_kms_key_id == "arn:aws:kms:us-east-2:123456789012:key/database" &&
+      aws_rds_cluster.database[0].serverlessv2_scaling_configuration[0].min_capacity == 0.5 &&
+      aws_rds_cluster.database[0].serverlessv2_scaling_configuration[0].max_capacity == 4 &&
+      aws_rds_cluster.database[0].deletion_protection && !aws_rds_cluster.database[0].skip_final_snapshot &&
+      one([for p in aws_rds_cluster_parameter_group.database[0].parameter : p.value if p.name == "rds.force_ssl"]) == "1"
+    )
+    error_message = "the cluster is not Aurora PostgreSQL 18 Serverless v2, encrypted under its key with its password RDS's, kept from a destroy, and TLS only"
+  }
+  assert {
+    condition = (
+      length(aws_rds_cluster_instance.database) == 2 &&
+      toset(aws_rds_cluster_instance.database[*].availability_zone) == toset(["us-east-2a", "us-east-2b"]) &&
+      alltrue([for i in aws_rds_cluster_instance.database : i.instance_class == "db.serverless" && !i.publicly_accessible && i.ca_cert_identifier == "rds-ca-ecc384-g1"])
+    )
+    error_message = "the cluster is not a writer and a reader in two zones, private, under RDS's ECC384 CA"
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.database_from_controlplane[0].referenced_security_group_id == "sg-0controlplane" &&
+      aws_vpc_security_group_ingress_rule.database_from_controlplane[0].from_port == 5432 &&
+      aws_vpc_security_group_ingress_rule.database_from_controlplane[0].to_port == 5432 &&
+      aws_vpc_security_group_egress_rule.controlplane_to_database[0].referenced_security_group_id == "sg-0database" &&
+      aws_rds_cluster.database[0].vpc_security_group_ids == toset(["sg-0database"])
+    )
+    error_message = "the cluster is reached by something other than the control plane on 5432"
+  }
+  assert {
+    condition = alltrue([for want in [
+      ["ItsDatabasesSecret", "arn:aws:ssm:us-east-2:123456789012:parameter/aws/reference/secretsmanager/rds!cluster-0spin"],
+      ["ItsDatabasesSecretValue", "arn:aws:secretsmanager:us-east-2:123456789012:secret:rds!cluster-0spin-AbC123"],
+      ["ItsDatabasesSecretKey", "arn:aws:kms:us-east-2:123456789012:key/database"],
+      ["ItsDatabasesCA", "arn:aws:s3:::spin-docs-123456789012-us-east-2/rds-ca.pem"],
+      ] : anytrue([for s in data.aws_iam_policy_document.controlplane.statement :
+    s.sid == want[0] && s.resources == toset([want[1]])])])
+    error_message = "the control plane is not given its database's password, its key and its CA, or is given more"
+  }
+  assert {
+    condition = anytrue([for s in data.aws_iam_policy_document.boundary.statement :
+      s.sid == "TheDatabasesSecretIsTheControlPlanes" && s.effect == "Deny" &&
+      s.resources == toset(["arn:aws:secretsmanager:us-east-2:123456789012:secret:rds!cluster-0spin-AbC123"]) &&
+      anytrue([for c in s.condition : c.test == "ArnNotEquals" && toset(c.values) == toset(["arn:aws:iam::123456789012:role/spin-us-east-2-controlplane"])])
+      ]) && anytrue([for s in data.aws_iam_policy_document.boundary.statement :
+    s.sid == "TheControlPlanesSecrets" && contains(s.resources, "arn:aws:ssm:us-east-2:123456789012:parameter/aws/reference/secretsmanager/rds!cluster-0spin")])
+    error_message = "a role other than the control plane's may read the database's password"
+  }
+  assert {
+    condition = output.database == {
+      host        = "spin-database.cluster-c0spin.us-east-2.rds.amazonaws.com"
+      port        = 5432
+      name        = "spin"
+      user        = "spin"
+      secret_name = "rds!cluster-0spin"
+      secret_arn  = "arn:aws:secretsmanager:us-east-2:123456789012:secret:rds!cluster-0spin-AbC123"
+      ca          = "s3://spin-docs-123456789012-us-east-2/rds-ca.pem"
+    }
+    error_message = "the database output does not say the cluster as the control plane reaches it"
+  }
+}
+
+# An existing cluster: reached at its endpoint, on its port, in the networks it is in alone, with
+# its secret's own key.
+run "an_existing_cluster_is_reached_where_it_is" {
+  command = plan
+
+  variables {
+    database_mode                 = "existing"
+    existing_database_endpoint    = "db.example.internal:6432"
+    existing_database_secret_name = "spin/database"
+    existing_database_cidrs       = ["10.50.0.0/16"]
+    database_name                 = "spinbox"
+  }
+
+  assert {
+    condition = (
+      length(aws_rds_cluster.database) == 0 &&
+      local.controlplane_document.database.external.endpoint == "db.example.internal:6432" &&
+      local.controlplane_document.database.external.name == "spinbox" &&
+      local.controlplane_document.database.external.secret_at == "ssm:///aws/reference/secretsmanager/spin/database?region=us-east-2" &&
+      !contains(keys(local.controlplane_document.database), "archive")
+    )
+    error_message = "the control plane is not told the existing cluster as database.external alone"
+  }
+  assert {
+    condition = (
+      [for r in aws_vpc_security_group_egress_rule.controlplane_to_existing_database : [r.cidr_ipv4, r.from_port, r.to_port]] == [["10.50.0.0/16", 6432, 6432]]
+    )
+    error_message = "the control plane reaches the existing cluster somewhere other than its port in its networks"
+  }
+  assert {
+    condition = anytrue([for s in data.aws_iam_policy_document.controlplane.statement :
+      s.sid == "ItsDatabasesSecretKey" && s.resources == toset(["arn:aws:kms:us-east-2:123456789012:key/existing"]) &&
+    anytrue([for c in s.condition : c.variable == "kms:ViaService" && toset(c.values) == toset(["secretsmanager.us-east-2.amazonaws.com"])])])
+    error_message = "the control plane cannot decrypt the existing secret through Secrets Manager, or can otherwise"
+  }
+}
+
+run "an_existing_cluster_names_where_it_is" {
+  command = plan
+
+  variables {
+    database_mode = "existing"
+  }
+
+  expect_failures = [var.existing_database_endpoint, var.existing_database_secret_name, var.existing_database_cidrs]
+}

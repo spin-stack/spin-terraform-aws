@@ -167,6 +167,54 @@ variable "identity_keys" {
   default = null
 }
 
+variable "database_mode" {
+  description = "Who runs the installation's database: embedded, the control plane on its machine (modules/controlplane's default); aurora, an Aurora PostgreSQL Serverless v2 cluster the module makes; or existing, a cluster the account already runs (existing_database_*). A change of mode is a new, empty database."
+  type        = string
+  default     = null
+}
+
+variable "database_name" {
+  description = "The database the control plane uses on a cluster its owner runs; modules/controlplane's default is spin."
+  type        = string
+  default     = null
+}
+
+variable "database_user" {
+  description = "Who the control plane signs in as on a cluster its owner runs - an Aurora cluster's master user, whose password RDS keeps and rotates; modules/controlplane's default is spin."
+  type        = string
+  default     = null
+}
+
+variable "database_min_acu" {
+  description = "The least each Aurora instance scales down to, in ACUs; modules/controlplane's default is 0.5."
+  type        = number
+  default     = null
+}
+
+variable "database_max_acu" {
+  description = "The most each Aurora instance scales up to, in ACUs; modules/controlplane's default is 4."
+  type        = number
+  default     = null
+}
+
+variable "existing_database_endpoint" {
+  description = "With database_mode existing, the writer's host:port."
+  type        = string
+  default     = null
+}
+
+variable "existing_database_secret_name" {
+  description = "With database_mode existing, the Secrets Manager secret in this account and region holding database_user's password, as RDS keeps one."
+  type        = string
+  default     = null
+}
+
+variable "existing_database_cidrs" {
+  description = "With database_mode existing, the networks the writer is in, which the control plane may reach on its port."
+  type        = list(string)
+  default     = null
+}
+
 variable "monthly_budget_usd" {
   description = "What the installation may cost in a month, in US dollars: an AWS Budget the control plane reads and whose alerts go to budget_emails. Null is no budget."
   type        = number

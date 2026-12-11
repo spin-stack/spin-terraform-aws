@@ -12,6 +12,11 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.7"
     }
+    # The region's RDS CA bundle, for a database its owner runs (database.tf).
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.6"
+    }
     tls = {
       source  = "hashicorp/tls"
       version = "~> 4.1"

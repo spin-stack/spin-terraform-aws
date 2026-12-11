@@ -99,12 +99,27 @@ data "aws_iam_policy_document" "boundary" {
     sid     = "TheControlPlanesSecrets"
     effect  = "Deny"
     actions = ["ssm:GetParameter*"]
-    resources = [for p in [local.ca_parameter, local.admin_password_parameter, local.installation_parameter] :
+    resources = [for p in compact([local.ca_parameter, local.admin_password_parameter, local.installation_parameter, local.database_secret_parameter]) :
     "${local.arn}:ssm:${local.region}:${local.account}:parameter${p}"]
     condition {
       test     = "ArnNotEquals"
       variable = "aws:PrincipalArn"
       values   = [local.controlplane_role_arn]
+    }
+  }
+  # And the password of a database its owner runs (database.tf), read from Secrets Manager itself.
+  dynamic "statement" {
+    for_each = local.external_database ? [local.database] : []
+    content {
+      sid       = "TheDatabasesSecretIsTheControlPlanes"
+      effect    = "Deny"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [statement.value.secret_arn]
+      condition {
+        test     = "ArnNotEquals"
+        variable = "aws:PrincipalArn"
+        values   = [local.controlplane_role_arn]
+      }
     }
   }
   # No machine writes a parameter. What a machine reads is what an apply wrote, so a machine that

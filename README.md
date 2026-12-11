@@ -223,7 +223,8 @@ laptop either. Removing one is said first, applied, and only then destroyed:
 
 1. Set `decommission = true` on the module and apply. Nothing but the buckets changes: their
    VPC-only policies go, and each is marked to be emptied by a destroy - every version, the
-   GOVERNANCE retention bypassed.
+   GOVERNANCE retention bypassed. An Aurora cluster of the module's (`database_mode = "aurora"`)
+   loses its deletion protection too, and is destroyed without a final snapshot.
 
    ```bash
    tofu apply   # with decommission = true in module "spin"
@@ -431,7 +432,7 @@ first sign-in and this removal - in an account of its own, and says what that ac
   the bucket, where they resume on the next host. A spot reclaim is the same with a two-minute
   notice, and capacity rebalancing starts the replacement first.
 - **The database is the control plane's, on its machine, and outlives it through its archive.**
-  No managed database: PostgreSQL runs beside the control plane from binaries the release
+  By default no managed database: PostgreSQL runs beside the control plane from binaries the release
   carries, and nothing else opens it, so there is no port of it in any security group and no
   password of it anywhere. Every release replaces that machine and its disk, so the control plane
   ships a base backup and every WAL segment as it is written to a bucket of its own,
@@ -447,6 +448,23 @@ first sign-in and this removal - in an account of its own, and says what that ac
   bucket of their own, `<name>-database-handover-<account>-<region>` (the
   `database_handover_bucket` output): unversioned and unlocked, since in the archive's every beat
   was a version kept, and reached by the control plane's role alone.
+- **Or the database is its owner's.** `database_mode = "aurora"` makes an Aurora PostgreSQL 18
+  Serverless v2 cluster instead (`modules/controlplane/database.tf`): a writer and a reader in two
+  zones, between `database_min_acu` and `database_max_acu`, its storage and its master user's
+  secret under a KMS key of its own, `rds.force_ssl` on, and 5432 open to the control plane's
+  security group alone. RDS makes the master user's password, keeps it in Secrets Manager and
+  rotates it; it never reaches the state. `database_mode = "existing"` uses a cluster the account
+  already runs: `existing_database_endpoint`, `existing_database_secret_name`, and
+  `existing_database_cidrs`, the networks the control plane may reach it in, through a peering
+  or transit gateway you add. Either way the control plane's document says `database.external`
+  and no archive or handover: the control plane reads the password through
+  `/aws/reference/secretsmanager/<secret>` for every connection, so a rotation needs no restart,
+  and checks the server's certificate against the region's RDS CA bundle, which each plan fetches
+  and the apply writes beside the documents. The boundary refuses that secret to every other
+  role. Backups and failover are the cluster's (seven days of them on this module's own). A change
+  of mode is a new, empty database: nothing copies one into the other. The archive's buckets stay,
+  so an installation moved off its own database keeps what it was. The `database` output gives
+  the endpoint, the user, the secret and the CA bundle's object.
 - **Small machines.** The proxy is `t8i.micro` and the control plane `t8i.medium` by default:
   the control plane's machine holds the control plane, its database, Alloy and the stores of logs,
   traces and metrics it runs. With no runner up, the installation still pays for those two
