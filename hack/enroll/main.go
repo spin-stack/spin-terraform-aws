@@ -22,8 +22,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -181,7 +180,7 @@ type passkey struct {
 
 // register has a registered as the person's first passkey.
 func register(c client, a *authenticator, challenge []byte) error {
-	spki, err := x509.MarshalPKIXPublicKey(&a.key.PublicKey)
+	spki, err := x509.MarshalPKIXPublicKey(a.key.Public())
 	if err != nil {
 		return err
 	}
@@ -269,16 +268,17 @@ func (c client) call(procedure string, req, resp any) error {
 }
 
 // authenticator is one passkey, held in memory, answering as a browser's authenticator does: an
-// ES256 key, user present and verified.
+// Ed25519 key (EdDSA, which spin asks for first; it takes no P-256 passkey), user present and
+// verified.
 type authenticator struct {
-	key     *ecdsa.PrivateKey
+	key     ed25519.PrivateKey
 	id      []byte
 	rpID    string
 	counter uint32
 }
 
 func newAuthenticator(rpID string) (*authenticator, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
@@ -314,9 +314,9 @@ func loadAuthenticator(path string) (*authenticator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	key, ok := parsed.(*ecdsa.PrivateKey)
+	key, ok := parsed.(ed25519.PrivateKey)
 	if !ok {
-		return nil, fmt.Errorf("%s keeps a %T, not an ES256 key", path, parsed)
+		return nil, fmt.Errorf("%s keeps a %T, not an Ed25519 key", path, parsed)
 	}
 	return &authenticator{key: key, id: k.ID, rpID: k.RPID}, nil
 }
@@ -357,11 +357,7 @@ func (a *authenticator) assert(challenge []byte) (map[string]any, error) {
 	client := a.clientData("webauthn.get", challenge)
 	auth := a.authenticatorData()
 	clientHash := sha256.Sum256(client)
-	digest := sha256.Sum256(append(append([]byte{}, auth...), clientHash[:]...))
-	sig, err := ecdsa.SignASN1(rand.Reader, a.key, digest[:])
-	if err != nil {
-		return nil, err
-	}
+	sig := ed25519.Sign(a.key, append(append([]byte{}, auth...), clientHash[:]...))
 	return map[string]any{
 		"challenge": challenge, "credentialId": a.id, "clientDataJson": client,
 		"authenticatorData": auth, "signature": sig,
