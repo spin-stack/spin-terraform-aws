@@ -21,10 +21,11 @@ locals {
 
 # The certificate authority every component trusts the control plane by. Ten years and no early
 # renewal: a new CA is every runner and the proxy distrusting the control plane until each is
-# replaced, and nothing should do that as a side effect of an apply.
+# replaced, and nothing should do that as a side effect of an apply. P-384: spin keeps no P-256 key,
+# and the control plane refuses a CA on any other curve (spin-stack/spin#2318).
 resource "tls_private_key" "ca" {
   algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
+  ecdsa_curve = "P384"
   lifecycle {
     prevent_destroy = true
   }

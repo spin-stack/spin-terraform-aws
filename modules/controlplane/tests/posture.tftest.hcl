@@ -445,13 +445,14 @@ run "the_secrets_are_written_once_and_never_by_a_machine" {
   # that can sign, and nothing but the certificate in a document another role reads.
   assert {
     condition = (
+      tls_private_key.ca.algorithm == "ECDSA" && tls_private_key.ca.ecdsa_curve == "P384" &&
       tls_self_signed_cert.ca.is_ca_certificate && contains(tls_self_signed_cert.ca.allowed_uses, "cert_signing") &&
       tls_self_signed_cert.ca.early_renewal_hours == 0 &&
       aws_ssm_parameter.ca.type == "SecureString" &&
       local.controlplane_document.tls.ca_at == "ssm:///spin/spin/controlplane-ca?region=us-east-2" &&
       !strcontains(yamlencode(local.proxy_document), "PRIVATE KEY") && !strcontains(yamlencode(local.runner_document), "PRIVATE KEY")
     )
-    error_message = "the CA cannot sign, would be made again by an apply, or its key is in a document another role reads"
+    error_message = "the CA is not ECDSA P-384, cannot sign, would be made again by an apply, or its key is in a document another role reads"
   }
   # Named in the control plane's document and read by it; nothing reads them on a machine's behalf.
   # The key is named by its KMS key, never given.
