@@ -5,6 +5,8 @@
 #   <name>-publish  signs the image's kernel with the Secure Boot key in KMS, writes the disk into a
 #                   snapshot over the EBS direct APIs, and registers the image. Only a job of that
 #                   repository's `publish` environment, running on main, assumes it.
+#   <name>-look     says which published images nothing uses (spin-stack/ami's prune.yml), and changes
+#                   nothing. Only a job of its `prune` environment, running on main, assumes it.
 #
 # The repository's OIDC subject carries the ref, as github.tf's do (the same `gh api` there).
 #
@@ -286,6 +288,64 @@ resource "aws_iam_role_policy" "publish" {
   name     = "publish"
   role     = each.value.name
   policy   = data.aws_iam_policy_document.publish.json
+}
+
+# A role of its own, not publish's: a look every week needs no key that signs a kernel and no
+# permission that deregisters an image.
+data "aws_iam_policy_document" "look_trust" {
+  for_each = local.publishers
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [local.github_oidc]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${each.value}:environment:prune:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "look" {
+  for_each             = local.publishers
+  name                 = "${each.key}-look"
+  assume_role_policy   = data.aws_iam_policy_document.look_trust[each.key].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "look" {
+  statement {
+    sid       = "SeeTheImages"
+    actions   = ["ec2:DescribeImages"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "look" {
+  for_each = aws_iam_role.look
+  name     = "look"
+  role     = each.value.name
+  policy   = data.aws_iam_policy_document.look.json
+}
+
+# What references an image: AWS's own policy, which reads an instance or a launch template only
+# through that question (aws:CalledVia).
+resource "aws_iam_role_policy_attachment" "look_references" {
+  for_each   = aws_iam_role.look
+  role       = each.value.name
+  policy_arn = "${local.arn}:iam::aws:policy/AmazonEC2ImageReferencesAccessPolicy"
+}
+
+output "look_roles" {
+  description = "For each repository that publishes Spin OS, the role its weekly look at unused images assumes."
+  value       = { for r, prefix in var.image_publishers : r => aws_iam_role.look[replace(r, "/", "-")].arn }
 }
 
 output "publish_roles" {
