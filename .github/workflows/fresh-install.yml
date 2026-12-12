@@ -216,8 +216,8 @@ jobs:
         timeout-minutes: 30
         run: task fresh-install -- wait-machines
 
-      # The first sign-in as a person makes it: the one-time password from SSM, over the proxy's
-      # certificate, to the control plane. Retried while the delegation spreads and the certificate
+      # The first sign-in as a person makes it: the one-time password the control plane prints, over
+      # the proxy's certificate, back to the control plane. Retried while the delegation spreads and the certificate
       # is issued; curl refuses until there is a valid one. The session is kept, in a file, for the
       # smoke: a session is the person, every procedure an API key's scopes would name included.
       - name: First sign-in

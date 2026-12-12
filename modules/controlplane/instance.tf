@@ -215,7 +215,6 @@ resource "aws_autoscaling_group" "controlplane" {
     aws_ssm_parameter.installation,
     aws_kms_key.encryption,
     aws_ssm_parameter.ca,
-    aws_ssm_parameter.admin_password,
     # The installer checks the bucket and a credential minted under the role; both exist and
     # the bucket answers only through the endpoint.
     aws_s3_bucket_policy.volumes,

@@ -107,7 +107,8 @@ tofu output -raw next_steps
 
 `next_steps` says the rest, in order: the DNS records, how to tell the installation is up (about
 ten minutes the first time) and where to look if it is not, and the first sign-in - `admin@<domain>`
-(`admin_email`) with a one-time password this apply wrote to SSM.
+(`admin_email`) with the one-time password the control plane made at its first start, printed on
+its machine through Session Manager.
 
 ## Updating
 

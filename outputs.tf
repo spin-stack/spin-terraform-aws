@@ -9,8 +9,10 @@ locals {
   sign_in = {
     url  = "https://app.${var.domain}"
     user = module.controlplane.admin_email
-    password = join(" ", ["${local.aws} ssm get-parameter --with-decryption --name",
-    module.controlplane.admin_password_parameter, "--query Parameter.Value --output text"])
+    # Read from the control plane's database, the one copy there is, over a session rather than
+    # SendCommand: a command's output stays in SSM's history for anyone with
+    # ssm:GetCommandInvocation, a session's goes only to the terminal that opened it.
+    password = "${format(local.session, module.controlplane.controlplane_group)} --document-name AWS-StartInteractiveCommand --parameters command='sudo spin-controlplane bootstrap-password'"
   }
 
   # Whether a group's machine is in service, and if it is not, what the group last did and why.
@@ -45,7 +47,9 @@ locals {
       "     ${local.boot_log["proxy"]}",
       "     ${format(local.why, module.controlplane.controlplane_group)}",
       "",
-      "3. Sign in at ${local.sign_in.url} as ${local.sign_in.user}, with the one-time password:",
+      "3. Sign in at ${local.sign_in.url} as ${local.sign_in.user}, with the one-time password the",
+      "   control plane made at its first start. This prints it, through Session Manager (the AWS",
+      "   CLI's session-manager-plugin); until that start it says the control plane has not started:",
       "     ${local.sign_in.password}",
       "   The first page asks you for a password of your own.",
       "",
@@ -82,7 +86,7 @@ output "dashboard" {
 }
 
 output "first_sign_in" {
-  description = "The setup page, the first administrator, and the command that reads their one-time password: an SSM SecureString this apply wrote without it ever being in the state."
+  description = "The setup page, the first administrator, and the command that prints their one-time password from the control plane's machine, through Session Manager (session-manager-plugin): the control plane makes it at its first start and keeps it until it is replaced."
   value       = local.sign_in
 }
 

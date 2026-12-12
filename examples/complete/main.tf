@@ -105,7 +105,7 @@ output "dashboard" {
 }
 
 output "first_sign_in" {
-  description = "The dashboard, the first administrator, and the command that reads their one-time password."
+  description = "The dashboard, the first administrator, and the command that prints their one-time password from the control plane's machine."
   value       = module.spin.first_sign_in
 }
 

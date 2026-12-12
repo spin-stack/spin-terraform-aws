@@ -96,7 +96,7 @@ variable "root_volume_gb" {
 }
 
 variable "admin_email" {
-  description = "Who the first administrator signs in as; empty is admin@<domain>. The one-time password is in the admin_password_parameter output's parameter."
+  description = "Who the first administrator signs in as; empty is admin@<domain>. The control plane makes their one-time password and prints it with `sudo spin-controlplane bootstrap-password` on its machine."
   type        = string
   default     = ""
   nullable    = false

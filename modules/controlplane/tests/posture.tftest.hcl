@@ -416,20 +416,18 @@ run "an_update_stands_the_new_machine_beside_the_old" {
   }
 }
 
-# The installation's secrets are this apply's to write and nobody else's. The first administrator's
-# password is ephemeral and written through a write-only attribute, so it is in neither the plan nor
-# the state, and written once. The encryption key no apply writes at all: it is agreed with KMS by an
-# attested machine, and stored nowhere.
+# The installation's secrets are this apply's to write and nobody else's. The encryption key no
+# apply writes at all: it is agreed with KMS by an attested machine, and stored nowhere. Nor the
+# first administrator's password: the control plane makes it, and its database is the one copy.
 run "the_secrets_are_written_once_and_never_by_a_machine" {
   command = plan
 
   assert {
     condition = (
-      aws_ssm_parameter.admin_password.type == "SecureString" && aws_ssm_parameter.admin_password.value_wo_version == 1 &&
-      strcontains(file("${path.module}/secrets.tf"), "ephemeral \"random_password\" \"admin\"") &&
-      !strcontains(file("${path.module}/secrets.tf"), "encryption_key")
+      !strcontains(file("${path.module}/secrets.tf"), "encryption_key") &&
+      !strcontains(file("${path.module}/secrets.tf"), "random_password")
     )
-    error_message = "the administrator's password is in the state or written on every apply, or the encryption key is written by an apply"
+    error_message = "the encryption key or the first administrator's password is written by an apply"
   }
   # A plan that would make the key's KMS key or the CA again is refused: a new key is a database
   # nothing opens, a new CA every runner distrusting the control plane. lifecycle is not an
@@ -460,8 +458,7 @@ run "the_secrets_are_written_once_and_never_by_a_machine" {
     condition = (
       local.controlplane_document.encryption_key_attested.key == aws_kms_key.encryption.arn &&
       jsonencode(local.controlplane_document.encryption_key_attested.versions) == "[1]" &&
-      local.controlplane_document.bootstrap_admin.password_at == "ssm:///spin/spin/bootstrap-password?region=us-east-2" &&
-      local.controlplane_document.bootstrap_admin.email == "admin@example.com" &&
+      jsonencode(local.controlplane_document.bootstrap_admin) == jsonencode({ email = "admin@example.com" }) &&
       !contains(keys(local.controlplane_document), "encryption_key") &&
       !contains(keys(local.controlplane_document), "encryption_key_at")
     )
@@ -889,7 +886,7 @@ run "an_account_holds_several_installations" {
   assert {
     condition = alltrue([for n in [
       aws_ssm_parameter.claim.name, aws_ssm_parameter.ca.name,
-      aws_ssm_parameter.admin_password.name, aws_ssm_parameter.installation.name,
+      aws_ssm_parameter.installation.name,
       aws_cloudwatch_log_group.boot.name, aws_cloudwatch_log_group.flow[0].name,
     ] : startswith(n, "/spin/spin/")])
     error_message = "a parameter or a log group is not under the installation's /spin/<name>/"
@@ -1223,16 +1220,14 @@ run "no_machine_reads_the_control_planes_secrets" {
     toset(c.values) == toset(["arn:aws:iam::123456789012:role/spin-us-east-2-controlplane"])])])
     error_message = "a role other than the control plane's can read the CA's key"
   }
-  # The first administrator's password and the installation's configuration are the same line as
-  # the CA's key: nobody else's to read.
+  # The installation's configuration is the same line as the CA's key: nobody else's to read.
   assert {
     condition = anytrue([for s in data.aws_iam_policy_document.boundary.statement :
       s.effect == "Deny" && contains(s.actions, "ssm:GetParameter*") && length(setintersection(s.resources, toset([
         "arn:aws:ssm:us-east-2:123456789012:parameter/spin/spin/controlplane-ca",
-        "arn:aws:ssm:us-east-2:123456789012:parameter/spin/spin/bootstrap-password",
         "arn:aws:ssm:us-east-2:123456789012:parameter/spin/spin/installation",
-    ]))) == 3])
-    error_message = "a role other than the control plane's can read the CA's key, the administrator's password or the installation's configuration"
+    ]))) == 2])
+    error_message = "a role other than the control plane's can read the CA's key or the installation's configuration"
   }
   # The proxy's document is an object (config.tf): it reads nothing of SSM.
   assert {
