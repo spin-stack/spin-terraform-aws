@@ -1,10 +1,10 @@
 # An installation applied from GitHub Actions rather than from somebody's machine: each repository
 # named here gets two roles, assumed with GitHub's OIDC token, so no key is kept in GitHub.
 #
-#   <name>-plan   a pull request's plan: read everything but the installation's two secrets that
-#                 are not in the state, open the state, write nothing. Only a pull_request run of
-#                 that repository assumes it, and it plans with -lock=false, since it may not take
-#                 the state's lock, and -refresh=false (plan_opens, below).
+#   <name>-plan   a pull request's plan: read everything but the account's SecureStrings, open
+#                 the state, write nothing. Only a pull_request run of that repository assumes
+#                 it, and it plans with -lock=false, since it may not take the state's lock, and
+#                 -refresh=false (plan_opens, below).
 #   <name>-apply  the apply: anything an installation makes. Only a job of that repository's
 #                 `production` environment, running on main, assumes it.
 #
@@ -82,25 +82,17 @@ resource "aws_iam_role_policy_attachment" "github" {
 # ReadOnlyAccess opens no state: the key that encrypts it.
 #
 # It does read every SecureString under the account's aws/ssm key - that key's policy lets any
-# principal of the account decrypt through SSM - and the two secrets an installation keeps out of
-# its state are among them: the encryption key its database is sealed under and the first
-# administrator's password. Whoever can open a pull request would read both. A plan is refused them
-# here, so a pull request's plan does not refresh (`tofu plan -refresh=false`): a refresh reads each
-# parameter back, decrypted. The apply's own plan refreshes, under the apply role.
+# principal of the account decrypt through SSM - and whoever can open a pull request would read
+# them. A plan is refused them here, so a pull request's plan does not refresh (`tofu plan
+# -refresh=false`): a refresh reads each parameter back, decrypted. The apply's own plan refreshes,
+# under the apply role.
 data "aws_iam_policy_document" "plan_opens" {
   statement {
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
     resources = [aws_kms_key.state.arn]
   }
-  statement {
-    sid     = "NotTheSecretsTheStateHasNot"
-    effect  = "Deny"
-    actions = ["ssm:GetParameter*"]
-    resources = [for p in ["controlplane-encryption-key", "bootstrap-password"] :
-    "arn:${data.aws_partition.current.partition}:ssm:*:${data.aws_caller_identity.current.account_id}:parameter/spin/*/${p}"]
-  }
-  # Whatever else the account keeps as a SecureString - a team's secret among them, under any name -
-  # opens only through KMS, and no plan reads one back.
+  # A SecureString - a team's secret among them, under any name - opens only through KMS, and no
+  # plan reads one back.
   statement {
     sid       = "NoSecureStringOpens"
     effect    = "Deny"

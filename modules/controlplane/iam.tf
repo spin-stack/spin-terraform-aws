@@ -174,7 +174,7 @@ data "aws_iam_policy_document" "controlplane" {
   statement {
     sid     = "ItsSecrets"
     actions = ["ssm:GetParameter"]
-    resources = [for p in [local.installation_parameter, local.ca_parameter, local.admin_password_parameter] :
+    resources = [for p in [local.installation_parameter, local.ca_parameter] :
     "${local.arn}:ssm:${local.region}:${local.account}:parameter${p}"]
   }
   # A database its owner runs (database.tf): its password, through the parameter store's reference

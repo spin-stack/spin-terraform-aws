@@ -12,7 +12,6 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | terraform | >= 1.11 |
 | aws | ~> 6.0 |
 | http | ~> 3.6 |
-| random | ~> 3.7 |
 | spin | ~> 0.1 |
 | tls | ~> 4.1 |
 
@@ -153,7 +152,6 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | [aws_sns_topic_policy.security](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_policy) | resource |
 | [aws_sns_topic_subscription.controlplane_down](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
 | [aws_sns_topic_subscription.security](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
-| [aws_ssm_parameter.admin_password](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_ssm_parameter.ca](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_ssm_parameter.claim](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
 | [aws_ssm_parameter.installation](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssm_parameter) | resource |
@@ -225,7 +223,7 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | domain | The base domain: the dashboard is app.<domain>, workspaces are *.ws.<domain>. | `string` | n/a | yes |
 | spin\_version | The release the installation runs: a release, v<YYYYMMDD>.<N>, or a channel - edge, every release once its images are published and checked on EC2, or stable, one a person promoted. Every machine boots the Spin OS image of the release, as the image catalog has it and its release signed it (the spin provider). A channel is read at every plan, so the release it names moves an installation when its next plan is applied. | `string` | n/a | yes |
 | acme\_email | The address Let's Encrypt writes to; empty is admin@<domain>. | `string` | `""` | no |
-| admin\_email | Who the first administrator signs in as; empty is admin@<domain>. The one-time password is in the admin\_password\_parameter output's parameter. | `string` | `""` | no |
+| admin\_email | Who the first administrator signs in as; empty is admin@<domain>. The control plane makes their one-time password and prints it with `sudo spin-controlplane bootstrap-password` on its machine. | `string` | `""` | no |
 | availability\_zones | How many zones to make subnets in, at most: a region with fewer gets one in each. The control plane, the proxy and the runners may each be started in any of them, which is what gives a group somewhere to go when a zone runs out - and a zone left out is spot pools a runner is never drawn from. A subnet is its zone's by index, so raising this adds subnets and moves none. | `number` | `8` | no |
 | budget\_emails | Who AWS emails when the month's cost passes 80 % or 100 % of monthly\_budget\_usd, or is forecast to pass it. | `list(string)` | `[]` | no |
 | collector | The collector: how often metrics are pushed to it. Which Alloy it is, is the image's. | ```object({ metric_interval = optional(string, "60s") })``` | `{}` | no |
@@ -276,7 +274,6 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | Name | Description |
 | ---- | ----------- |
 | admin\_email | Who the first administrator signs in as. |
-| admin\_password\_parameter | The SSM SecureString holding the first administrator's one-time password: aws ssm get-parameter --with-decryption --name <this>. The first sign-in asks for a new one. |
 | boot\_log\_group | The CloudWatch log group every machine's boot writes to, a stream per <role>/<step>/<instance-id>: a role's machines are one stream prefix. |
 | boundary\_arn | The permissions boundary every role of the installation carries; the runners module puts it on the runners' role. |
 | bucket | The volumes' bucket: every workspace's disk, versioned under Object Lock, reached only through the VPC's endpoint. |

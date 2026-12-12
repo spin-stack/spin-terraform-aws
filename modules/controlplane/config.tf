@@ -10,9 +10,8 @@
 # it serves; a later change to it is an apply and the next start, and reaches the installation as
 # a change for an administrator to apply or dismiss - never written over what they decided.
 #
-# A document holds no secret. Where one is, it says where (secrets.tf): the key, the CA's key and
-# the first administrator's password are parameters of their own, and only the control plane's
-# role reads them.
+# A document holds no secret. Where one is, it says where (secrets.tf): the CA's key is a
+# parameter of its own, and only the control plane's role reads it.
 
 locals {
   installation_parameter = "/spin/${local.name}/installation"
@@ -28,9 +27,8 @@ locals {
   # otherwise know.
   document_at = { for role, key in local.document_key : role => "s3://${local.documents_bucket}/${key}?region=${local.region}" }
   ssm = { for k, p in {
-    installation   = local.installation_parameter
-    ca             = local.ca_parameter
-    admin_password = local.admin_password_parameter
+    installation = local.installation_parameter
+    ca           = local.ca_parameter
   } : k => "ssm://${p}?region=${local.region}" }
 
   # How long a booting machine may go without saying it is still going before its group abandons
@@ -89,7 +87,7 @@ locals {
     volume_keys     = { key = aws_kms_key.volumes.arn, role = aws_iam_role.volume_keys.arn }
     production      = true
     installation_at = local.ssm.installation
-    bootstrap_admin = { email = local.admin_email, password_at = local.ssm.admin_password }
+    bootstrap_admin = { email = local.admin_email }
     # The builds of the runner's image a host may join as, and of the proxy's the proxy is given
     # its token as - with the proxy's role - by what each NitroTPM measures: this release's not
     # revoked, as the catalog has them (attested_key.tf). A machine of any other is given

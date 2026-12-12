@@ -5,18 +5,17 @@
 # The encryption key is not one of them: no apply makes it, and nothing stores it
 # (attested_key.tf).
 #
-# The first administrator's password never reaches the state: an ephemeral value written through a
-# write-only attribute, once - value_wo_version is what says when, and it does not change on its
-# own. The CA is in the state on purpose:
-# its certificate is what every runner and the proxy are given in their documents, so this
+# The first administrator's one-time password is not one of them either: the control plane makes
+# it at its first start and keeps it in its database, the one copy there is, until it is replaced.
+#
+# The CA is in the state on purpose: its certificate is what every runner and the proxy are given in their documents, so this
 # module has to know it, and a certificate whose key the state does not hold is one the next
 # apply would make again. The state is encrypted for that reason (the deployment's
 # encryption block), and the key is in SSM for the control plane alone.
 
 locals {
-  ca_parameter             = "/spin/${local.name}/controlplane-ca"
-  admin_password_parameter = "/spin/${local.name}/bootstrap-password"
-  admin_email              = var.admin_email != "" ? var.admin_email : "admin@${var.domain}"
+  ca_parameter = "/spin/${local.name}/controlplane-ca"
+  admin_email  = var.admin_email != "" ? var.admin_email : "admin@${var.domain}"
 }
 
 # The certificate authority every component trusts the control plane by. Ten years and no early
@@ -54,21 +53,4 @@ resource "aws_ssm_parameter" "ca" {
   type        = "SecureString"
   value       = "${tls_self_signed_cert.ca.cert_pem}${tls_private_key.ca.private_key_pem}"
   tags        = local.tags
-}
-
-# The first administrator's one-time password, where the operator reads it:
-#   aws ssm get-parameter --with-decryption --name <admin_password_parameter>
-# The first sign-in asks for a new one, and this one opens nothing after that.
-ephemeral "random_password" "admin" {
-  length  = 32
-  special = false
-}
-
-resource "aws_ssm_parameter" "admin_password" {
-  name             = local.admin_password_parameter
-  description      = "The one-time password of ${local.admin_email}, the first administrator of ${local.name}"
-  type             = "SecureString"
-  value_wo         = ephemeral.random_password.admin.result
-  value_wo_version = 1
-  tags             = local.tags
 }

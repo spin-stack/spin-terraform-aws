@@ -91,15 +91,13 @@ data "aws_iam_policy_document" "boundary" {
     ]
   }
   # The control plane's secrets are its role's alone, whatever policy a role is given later: the
-  # encryption key that opens the database's seals, the CA's key, the first administrator's
-  # password, and the installation's configuration, which may say whom it
-  # registers. The parameters are read under the account's aws/ssm key, which opens them to any
+  # CA's key, and the installation's configuration, which may say whom it registers. The parameters are read under the account's aws/ssm key, which opens them to any
   # principal SSM lets read them, so this is where the line is.
   statement {
     sid     = "TheControlPlanesSecrets"
     effect  = "Deny"
     actions = ["ssm:GetParameter*"]
-    resources = [for p in compact([local.ca_parameter, local.admin_password_parameter, local.installation_parameter, local.database_secret_parameter]) :
+    resources = [for p in compact([local.ca_parameter, local.installation_parameter, local.database_secret_parameter]) :
     "${local.arn}:ssm:${local.region}:${local.account}:parameter${p}"]
     condition {
       test     = "ArnNotEquals"

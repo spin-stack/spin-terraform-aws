@@ -222,7 +222,11 @@ sign-in() {
   umask 077
   local sign_in password endpoint token force fresh
   sign_in=$(tofu output -json first_sign_in)
-  password=$(eval "$(jq -r .password <<< "${sign_in}")")
+  # Session Manager's own lines come around what the command prints, and a control plane that has
+  # not started yet prints why instead: the password is the line of rand.Text's 26 characters.
+  until password=$(eval "$(jq -r .password <<< "${sign_in}")" < /dev/null | tr -d '\r' | grep -xE '[A-Z2-7]{26}'); do
+    sleep 30
+  done
   echo "::add-mask::${password}"
   jq -n --arg e "$(jq -r .user <<< "${sign_in}")" --arg p "${password}" '{email: $e, password: $p}' > "${RUNNER_TEMP}/login.json"
   endpoint=$(jq -r .url <<< "${sign_in}")

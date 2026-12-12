@@ -161,11 +161,6 @@ output "admin_email" {
   value       = local.admin_email
 }
 
-output "admin_password_parameter" {
-  description = "The SSM SecureString holding the first administrator's one-time password: aws ssm get-parameter --with-decryption --name <this>. The first sign-in asks for a new one."
-  value       = aws_ssm_parameter.admin_password.name
-}
-
 output "region" {
   description = "The region everything here is in, read from the provider rather than asked for."
   value       = local.region
