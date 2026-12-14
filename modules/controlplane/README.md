@@ -12,7 +12,7 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | terraform | >= 1.11 |
 | aws | ~> 6.0 |
 | http | ~> 3.6 |
-| spin | ~> 0.1 |
+| spin | ~> 0.2 |
 | tls | ~> 4.1 |
 
 ## Providers
@@ -21,7 +21,7 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | ---- | ------- |
 | aws | ~> 6.0 |
 | http | ~> 3.6 |
-| spin | ~> 0.1 |
+| spin | ~> 0.2 |
 | tls | ~> 4.1 |
 
 ## Resources
