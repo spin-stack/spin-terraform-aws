@@ -96,7 +96,8 @@ previous() {
 }
 
 # The CLI of the release installed, from its public package, checked as docs/releases.md in spin
-# checks a file: signed by release.yml at main, and its provenance naming this release.
+# checks a file: signed by release.yml at main, and its provenance naming this release by the
+# file's SHA-384, the one digest its subject names.
 cli() {
   set -euo pipefail
   local identity=https://github.com/spin-stack/spin/.github/workflows/release.yml@refs/heads/main
@@ -106,7 +107,7 @@ cli() {
   cosign verify-blob --bundle "${dir}/spin-linux-amd64.sigstore.json" --certificate-identity "${identity}" \
     --certificate-oidc-issuer "${issuer}" "${dir}/spin-linux-amd64"
   cosign verify-blob-attestation --type slsaprovenance1 --bundle "${dir}/spin-linux-amd64.provenance.sigstore.json" \
-    --digest "$(sha256sum "${dir}/spin-linux-amd64" | cut -d' ' -f1)" --digestAlg sha256 \
+    --digest "$(sha384sum "${dir}/spin-linux-amd64" | cut -d' ' -f1)" --digestAlg sha384 \
     --certificate-identity "${identity}" --certificate-oidc-issuer "${issuer}"
   built=$(jq -r .dsseEnvelope.payload "${dir}/spin-linux-amd64.provenance.sigstore.json" | base64 -d |
     jq -r .predicate.buildDefinition.externalParameters.version)
