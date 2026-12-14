@@ -155,7 +155,7 @@ jobs:
         id: cli
         run: task fresh-install -- cli
 
-      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
@@ -286,7 +286,7 @@ jobs:
       # once its domain is 15 minutes old, which the removal deletes with it (hack/fresh-install.sh
       # member). In the account, on credentials of its own: the ones above may have run out while
       # the checks ran.
-      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         if: inputs.hold_minutes > 0
         with:
           role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
@@ -331,7 +331,7 @@ jobs:
 
       # Everything below runs whatever happened above, on credentials of its own: the ones above may
       # have run out while a step waited.
-      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         if: always() && steps.bootstrap.outcome != 'skipped'
         with:
           role-to-assume: ${{ vars.FRESH_INSTALL_ROLE }}
