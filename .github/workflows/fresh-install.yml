@@ -136,6 +136,13 @@ jobs:
           WALKER_AGE_RECIPIENT: ${{ inputs.walker_recipient }}
         run: task fresh-install:hold:check
 
+      # OpenSSH with ssh-mldsa44-ed25519 keys, the only kind a workspace takes, for the smoke's key
+      # and ssh: the runner's own is 10.2p1. Built before anything is made, so a build that fails
+      # costs no installation.
+      - name: OpenSSH
+        timeout-minutes: 30
+        run: task fresh-install -- openssh
+
       # The newest release this commit can install in the region: an image of every role and its
       # measurements. None is a failure: main installs nothing. spin-stack/ami's release publishes
       # in the regions its release.yml names, which must include this one.

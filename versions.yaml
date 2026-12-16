@@ -111,3 +111,24 @@
     run by pnpm through Socket's firewall at this version: pnpm checks the package by the
     registry's own integrity, which this pin is the same file's. An icon svgo rewrote comes out
     the same, so a bump is task diagrams and the icons it changes, committed with it.
+
+- name: ubuntu
+  kind: image
+  source: mirror.gcr.io/library/ubuntu
+  version: '26.04'
+  pin: sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+  track: digest
+  note: >-
+    What hack/openssh/Dockerfile builds OpenSSH's packages on: resolute, the release ubuntu-latest
+    is, so they link its libraries. spin's version.
+
+- name: openssh-source
+  kind: download
+  source: https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/openssh/1:{version}/openssh_{version}.dsc
+  version: 10.6p2-1ubuntu1
+  pin: 78e0d1f9263932f888fdee280e3f4938a16ab5321f3b4544f24542196483487b
+  track: launchpad openssh tenacious Release
+  note: >-
+    The OpenSSH the fresh install's smoke runs (hack/openssh, hack/fresh-install.sh openssh): the
+    first with ssh-mldsa44-ed25519 keys, which a workspace takes alone. spin's version: keep it at
+    what spin-stack/spin's versions.yaml pins, as the Dockerfile is spin's.
