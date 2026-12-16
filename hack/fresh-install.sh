@@ -510,7 +510,11 @@ kept() {
   local want got
   want=$(cat "${RUNNER_TEMP}/upgrade-marker")
   # The newest release's CLI, which waits for a start by default and has no --wait.
-  spin workspace start upgrade-kept
+  if ! spin workspace start upgrade-kept; then
+    kept-evidence
+    echo "::error::the workspace made before the upgrade did not start on the newest release (spin-stack/spin#1332)"
+    exit 1
+  fi
   got=$(spin exec upgrade-kept -- cat /root/upgrade-marker)
   if [ "${got}" != "${want}" ]; then
     echo "::error::the workspace made before the upgrade holds '${got}' in /root/upgrade-marker, not '${want}'"
@@ -615,6 +619,26 @@ host-check() {
     exit 1
   fi
   echo "runner ${runner}: every check held"
+}
+
+# What the installation says of a kept workspace that did not start, before the run removes it: the
+# workspace, its history, the disks runners refuse, the runners and the installation's health, and
+# the control plane's own lines on it and its disks (spin-stack/spin#1332). None stops the others.
+kept-evidence() {
+  local cp id workspace
+  spin -o json workspace get upgrade-kept || true
+  spin workspace history upgrade-kept || true
+  spin admin volume refused || true
+  spin admin runner list || true
+  spin admin health || true
+  cp=$(aws ec2 describe-instances --filters "Name=tag:spin:run,Values=${GITHUB_RUN_ID}" "Name=tag:spin:role,Values=controlplane" \
+    "Name=instance-state-name,Values=running" --query 'Reservations[0].Instances[0].InstanceId' --output text) || return 0
+  workspace=$(spin -o json workspace get upgrade-kept | jq -r .id) || return 0
+  id=$(aws ssm send-command --instance-ids "${cp}" --document-name AWS-RunShellScript \
+    --parameters "commands=[\"journalctl -u spin-controlplane --no-pager -o cat --since -60min | grep -iE '${workspace}|volume|clone|restor|refus|retired|revoked' | tail -300\"]" \
+    --query Command.CommandId --output text) || return 0
+  aws ssm wait command-executed --command-id "${id}" --instance-id "${cp}" || true
+  aws ssm get-command-invocation --command-id "${id}" --instance-id "${cp}" --query StandardOutputContent --output text || true
 }
 
 # What each machine's boot said and each group's update did, by the commands the installation's
