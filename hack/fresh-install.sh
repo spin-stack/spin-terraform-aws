@@ -397,13 +397,26 @@ member() {
   mv "${RUNNER_TEMP}/walk.json.new" "${RUNNER_TEMP}/walk.json"
 }
 
+# The OpenSSH the smoke's key and ssh need: a workspace takes an ssh-mldsa44-ed25519 key alone,
+# which the runner's own OpenSSH, 10.2p1, cannot make. Built from versions.yaml's openssh-source
+# (hack/openssh) and put in place of the runner's.
+openssh() {
+  set -euo pipefail
+  local debs="${RUNNER_TEMP}/openssh"
+  # shellcheck disable=SC2046 # the build arguments, one word each
+  docker buildx build --file hack/openssh/Dockerfile --target debs \
+    $(versions args ubuntu openssh-source) --build-arg OPENSSH_SOURCE_URL="$(versions url openssh-source)" \
+    --output "type=local,dest=${debs}" hack/openssh
+  sudo -n bash hack/openssh/install.sh "${debs}"
+}
+
 # `spin smoke` as the administrator signed in, with a key of their own, added with a passkey
 # (hack/enroll): `spin ssh-key add` confirms it in a browser, which a run has none of.
 smoke() {
   set -euo pipefail
-  local key="${RUNNER_TEMP}/spin-home/.ssh/id_ed25519"
+  local key="${RUNNER_TEMP}/spin-home/.ssh/id_mldsa44_ed25519"
   mkdir -m 700 "${RUNNER_TEMP}/spin-home" "${RUNNER_TEMP}/spin-home/.ssh"
-  ssh-keygen -q -t ed25519 -N '' -C fresh-install -f "${key}"
+  ssh-keygen -q -t mldsa44-ed25519 -N '' -C fresh-install -f "${key}"
   go run hack/enroll/main.go -endpoint "${SPIN_ENDPOINT}" -token-file "${RUNNER_TEMP}/session-token" -key "${key}.pub" \
     -passkey "${RUNNER_TEMP}/passkey.json"
   as-admin
@@ -612,9 +625,9 @@ why() {
 }
 
 case "${1:-}" in
-  release | previous | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
+  release | previous | openssh | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
   *)
-    echo "usage: $0 release|previous|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why" >&2
+    echo "usage: $0 release|previous|openssh|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why" >&2
     exit 2
     ;;
 esac
