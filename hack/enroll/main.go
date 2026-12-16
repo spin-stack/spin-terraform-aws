@@ -180,14 +180,9 @@ type passkey struct {
 
 // register has a registered as the person's first passkey.
 func register(c client, a *authenticator, challenge []byte) error {
-	spki, err := x509.MarshalPKIXPublicKey(a.key.Public())
-	if err != nil {
-		return err
-	}
 	return c.call("spin.v1.PasskeyService/RegisterPasskey", map[string]any{
 		"name": name, "challenge": challenge, "credentialId": a.id,
-		"clientDataJson": a.clientData("webauthn.create", challenge), "authenticatorData": a.authenticatorData(),
-		"publicKey": spki,
+		"clientDataJson": a.clientData("webauthn.create", challenge), "authenticatorData": a.attested(),
 	}, nil)
 }
 
@@ -350,6 +345,19 @@ func (a *authenticator) authenticatorData() []byte {
 	d[32] = 0x05
 	binary.BigEndian.PutUint32(d[33:], a.counter)
 	return d
+}
+
+// attested is a registration's authenticator data: the flags add attested credential data (0x40),
+// which follows the counter - a zero AAGUID, the credential id's length and the id, and its public
+// key as a COSE_Key: OKP (1), EdDSA (3: -8), Ed25519 (-1: 6), x (-2).
+func (a *authenticator) attested() []byte {
+	d := a.authenticatorData()
+	d[32] |= 0x40
+	d = append(d, make([]byte, 16)...)
+	d = binary.BigEndian.AppendUint16(d, uint16(len(a.id)))
+	d = append(d, a.id...)
+	d = append(d, 0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21, 0x58, ed25519.PublicKeySize)
+	return append(d, a.key.Public().(ed25519.PublicKey)...)
 }
 
 // assert is the passkey's assertion over challenge, as spin's PasskeyAssertion carries it.
