@@ -110,6 +110,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      # Report reads which step failed from the run's own record, and opens or closes the issue.
+      actions: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -364,3 +367,25 @@ jobs:
         if: always() && steps.bootstrap.outcome != 'skipped'
         timeout-minutes: 60
         run: task fresh-install:remove
+
+      # Whatever stopped the job, its own timeout included, somebody hears of it: a red run
+      # otherwise says so only in a list of runs, and from 9 to 16 December 2026 nobody read it (#203).
+      - name: Report
+        if: ${{ failure() || cancelled() }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALERT_ASSIGNEE: aledbf
+        run: task fresh-install:red:report
+
+      # A run that passed, its removal included, closes its kind's issue.
+      - name: Pass
+        if: ${{ success() }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: task fresh-install:red:pass

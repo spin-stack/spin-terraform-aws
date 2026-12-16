@@ -241,6 +241,20 @@ tasks:
     cmds:
       - '{{.SPIN_AWS_DEV}} fresh-install watch --report'
 
+  # A fresh install's run says how it ended on an issue of its own kind (spin-aws-dev fresh-install
+  # red --help), since a red run otherwise tells nobody.
+  fresh-install:red:report:
+    desc: Open or comment on an issue saying the fresh install failed, with the run, its kind and the step.
+    deps: [bin]
+    cmds:
+      - '{{.SPIN_AWS_DEV}} fresh-install red --report'
+
+  fresh-install:red:pass:
+    desc: Close the issue for the fresh install's kind, the run having passed.
+    deps: [bin]
+    cmds:
+      - '{{.SPIN_AWS_DEV}} fresh-install red --pass'
+
   release:cut:
     desc: >-
       Cut this module's next release: GITHUB_SHA, once Gate passed on it, tagged v<YYYYMMDD>.<NN>,
