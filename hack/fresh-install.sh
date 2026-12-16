@@ -509,7 +509,8 @@ kept() {
   as-admin
   local want got
   want=$(cat "${RUNNER_TEMP}/upgrade-marker")
-  spin workspace start upgrade-kept --wait
+  # The newest release's CLI, which waits for a start by default and has no --wait.
+  spin workspace start upgrade-kept
   got=$(spin exec upgrade-kept -- cat /root/upgrade-marker)
   if [ "${got}" != "${want}" ]; then
     echo "::error::the workspace made before the upgrade holds '${got}' in /root/upgrade-marker, not '${want}'"
