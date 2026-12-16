@@ -1,0 +1,12 @@
+# What `task lint`'s trivy config decides against, each by its path and why: anything else it finds
+# fails the lint. Terraform's own are ignored at their resource (#trivy:ignore); a Dockerfile takes
+# no such comment, so its are here.
+misconfigurations:
+  - id: DS-0002
+    paths: [hack/openssh/Dockerfile]
+    statement: >-
+      A build that only writes OpenSSH's packages, its last stage the packages alone from scratch:
+      no container runs from it as any user, and dpkg-buildpackage and apt-get build-dep run as root.
+  - id: DS-0026
+    paths: [hack/openssh/Dockerfile]
+    statement: No container runs from it, so there is no health to check.
