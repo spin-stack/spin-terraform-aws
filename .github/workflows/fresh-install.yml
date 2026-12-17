@@ -142,8 +142,21 @@ jobs:
       # OpenSSH with ssh-mldsa44-ed25519 keys, the only kind a workspace takes, for the smoke's key
       # and ssh: the runner's own is 10.2p1. Built before anything is made, so a build that fails
       # costs no installation.
+      # The packages kept between runs: a build is three minutes, and each one fetches from Ubuntu's
+      # archive, which a run once could not resolve (49935569352).
+      - name: OpenSSH's key
+        id: openssh
+        run: task fresh-install -- openssh-key
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openssh
+          key: ${{ steps.openssh.outputs.key }}
+
       - name: OpenSSH
         timeout-minutes: 30
+        env:
+          OPENSSH_DEBS: ${{ runner.temp }}/openssh
         run: task fresh-install -- openssh
 
       # The newest release this commit can install in the region: an image of every role and its
