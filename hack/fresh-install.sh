@@ -519,8 +519,10 @@ kept() {
   as-admin
   local want got
   want=$(cat "${RUNNER_TEMP}/upgrade-marker")
-  # The newest release's CLI, which waits for a start by default and has no --wait.
-  if ! spin workspace start upgrade-kept; then
+  # The newest release's CLI, which waits for a start by default and has no --wait. Its deadline
+  # follows the server's and can move past the step's 30 minutes, so the wait is bounded here and
+  # the evidence still prints.
+  if ! timeout 20m spin workspace start upgrade-kept; then
     kept-evidence
     echo "::error::the workspace made before the upgrade did not start on the newest release (spin-stack/spin#1332)"
     exit 1
