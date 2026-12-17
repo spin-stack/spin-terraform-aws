@@ -158,7 +158,10 @@ between, stops the workspaces it runs, saving their disks to the bucket. The con
 it thirty minutes after the new control plane starts, and moves each workspace to a host of the new
 release the installation setting `rehome_after_seconds` (300 by default) later, which starts it from
 its disk; their memory is not kept. So a workspace on such a host is down for roughly 20 to 25
-minutes of an update. The ten minutes are for an update that does not come into service and hands
+minutes of an update. With `rehome_after_seconds` 0 the control plane never moves one on its own,
+and the stopped workspaces wait for a person. One that left more on the host than it saved to the
+bucket, past `rehome_max_unpublished_bytes` (0 by default, so anything at all), waits for a person
+too, as does one whose host never said what it had saved. The ten minutes are for an update that does not come into service and hands
 the name back: its old control plane accepts the host again, and nothing stops. A host of a release
 before spin-stack/spin#1332 keeps them running, unreachable, until its machine goes.
 `rolling` is for a fleet that never empties: the hosts are replaced at once, one at a time with
