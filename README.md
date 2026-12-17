@@ -149,16 +149,18 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name <group>
 ```
 
 A runner cannot take a release in place either - its root is read-only and verified - and how it
-gets one is `runner_rollout`. `idle`, the default, replaces no host while it runs a workspace:
-the control plane empties the group once nothing runs, starts or is still being saved to the
-bucket, and the next host it starts boots the new release. A control plane serves hosts of its own
-release and no other: once the update has replaced it, a host still on the old release is refused
-when it registers again. A host refused by a newer release for ten minutes, with no registration
-accepted between, stops the workspaces it runs, saving their disks to the bucket. The control plane
-then revokes it and moves each one to a host of the new release, which starts it from its disk;
-their memory is not kept. The ten minutes are for an update that does not come into service and
-hands the name back: its old control plane accepts the host again, and nothing stops. A host of a
-release before spin-stack/spin#1332 keeps them running, unreachable, until its machine goes.
+gets one is `runner_rollout`. `idle`, the default, replaces no host while it runs a workspace: the
+control plane empties the group once nothing runs, starts or is still being saved to the bucket, and
+the next host it starts boots the new release. A control plane serves hosts of its own release and
+no other: once the update has replaced it, a host still on the old release is refused when it
+registers again. A host refused by a newer release for ten minutes, with no registration accepted
+between, stops the workspaces it runs, saving their disks to the bucket. The control plane revokes
+it thirty minutes after the new control plane starts, and moves each workspace to a host of the new
+release the installation setting `rehome_after_seconds` (300 by default) later, which starts it from
+its disk; their memory is not kept. So a workspace on such a host is down for roughly 20 to 25
+minutes of an update. The ten minutes are for an update that does not come into service and hands
+the name back: its old control plane accepts the host again, and nothing stops. A host of a release
+before spin-stack/spin#1332 keeps them running, unreachable, until its machine goes.
 `rolling` is for a fleet that never empties: the hosts are replaced at once, one at a time with
 the new one first, each old one leaving by its drain - its workspaces suspended to the bucket and
 resumed on another host.
