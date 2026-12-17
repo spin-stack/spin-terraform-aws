@@ -399,14 +399,24 @@ member() {
 
 # The OpenSSH the smoke's key and ssh need: a workspace takes an ssh-mldsa44-ed25519 key alone,
 # which the runner's own OpenSSH, 10.2p1, cannot make. Built from versions.yaml's openssh-source
-# (hack/openssh) and put in place of the runner's.
+# (hack/openssh) into OPENSSH_DEBS, unless the run's cache put them there already, and put in place
+# of the runner's. openssh-key is what the packages are built from, as the cache's key: another
+# Dockerfile or pin is another key, and a build again.
+openssh-key() {
+  set -euo pipefail
+  echo "key=openssh-$({ cat hack/openssh/Dockerfile; versions args ubuntu openssh-source; } | sha256sum | cut -c1-16)" \
+    >> "${GITHUB_OUTPUT:-/dev/stdout}"
+}
+
 openssh() {
   set -euo pipefail
-  local debs="${RUNNER_TEMP}/openssh"
-  # shellcheck disable=SC2046 # the build arguments, one word each
-  docker buildx build --file hack/openssh/Dockerfile --target debs \
-    $(versions args ubuntu openssh-source) --build-arg OPENSSH_SOURCE_URL="$(versions url openssh-source)" \
-    --output "type=local,dest=${debs}" hack/openssh
+  local debs="${OPENSSH_DEBS:?the directory the packages are kept in}"
+  if ! compgen -G "${debs}/openssh-client_*.deb" > /dev/null; then
+    # shellcheck disable=SC2046 # the build arguments, one word each
+    docker buildx build --file hack/openssh/Dockerfile --target debs \
+      $(versions args ubuntu openssh-source) --build-arg OPENSSH_SOURCE_URL="$(versions url openssh-source)" \
+      --output "type=local,dest=${debs}" hack/openssh
+  fi
   sudo -n bash hack/openssh/install.sh "${debs}"
 }
 
@@ -650,9 +660,9 @@ why() {
 }
 
 case "${1:-}" in
-  release | previous | openssh | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
+  release | previous | openssh-key | openssh | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
   *)
-    echo "usage: $0 release|previous|openssh|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why" >&2
+    echo "usage: $0 release|previous|openssh-key|openssh|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why" >&2
     exit 2
     ;;
 esac
