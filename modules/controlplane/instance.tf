@@ -144,8 +144,9 @@ resource "aws_launch_template" "controlplane" {
 # image, the size - is a new launch template version, and the refresh starts a machine of it
 # before retiring the old one (100% healthy, up to 200%). The new machine points cp.<zone> at
 # itself and starts, which takes the term: the old one, superseded, closes and stays down, and
-# every runner and the proxy reconnect to the name within seconds. The workspaces never stop:
-# they are the runners'. The launch hook holds the refresh until the new machine leads, and
+# every runner and the proxy reconnect to the name within seconds. The swap stops no workspace:
+# each is its runner's. A new release does, ten minutes after it refuses the runner of the old one
+# (spin's docs/releases.md). The launch hook holds the refresh until the new machine leads, and
 # abandons it - leaving the old - if it never does (spin's internal/boot).
 #
 # A change to the document alone is not a new template version: the document is read at every

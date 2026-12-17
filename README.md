@@ -132,8 +132,8 @@ The control plane and the proxy are each replaced beside themselves. The old pro
 new one does. The control plane's database has one writer, so the old control plane serves until
 the new one asks for it, then archives what it wrote and stops: the installation has no control
 plane until the new one has restored the database and started - seconds, which `spin` waits out
-for a read and a workspace does not notice. How it went is `tofu output update_status`:
-`InProgress`, `Successful`, or `RollbackSuccessful` with the reason. A new control plane that
+for a read and a workspace does not notice, unless the release changes (below). How it went is
+`tofu output update_status`: `InProgress`, `Successful`, or `RollbackSuccessful` with the reason. A new control plane that
 failed before it asked for the database leaves the old one serving; one that failed after hands the name back, and
 the old machine's watch starts its control plane within a minute, which restores the database from
 the archive first - or takes the name back after fifteen minutes when the new machine died without
@@ -149,11 +149,16 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name <group>
 ```
 
 A runner cannot take a release in place either - its root is read-only and verified - and how it
-gets one is `runner_rollout`. `idle`, the default, moves no workspace for it: the control plane
-empties the group once nothing runs, starts or is still being saved to the bucket, and the next
-host it starts boots the new release. A control plane serves hosts of its own release and no other:
-once the update has replaced it, a host still on the old release is refused when it registers again.
-What becomes of the workspaces still running on such a host is open (spin-stack/spin#1332).
+gets one is `runner_rollout`. `idle`, the default, replaces no host while it runs a workspace:
+the control plane empties the group once nothing runs, starts or is still being saved to the
+bucket, and the next host it starts boots the new release. A control plane serves hosts of its own
+release and no other: once the update has replaced it, a host still on the old release is refused
+when it registers again. A host refused by a newer release for ten minutes, with no registration
+accepted between, stops the workspaces it runs, saving their disks to the bucket. The control plane
+then revokes it and moves each one to a host of the new release, which starts it from its disk;
+their memory is not kept. The ten minutes are for an update that does not come into service and
+hands the name back: its old control plane accepts the host again, and nothing stops. A host of a
+release before spin-stack/spin#1332 keeps them running, unreachable, until its machine goes.
 `rolling` is for a fleet that never empties: the hosts are replaced at once, one at a time with
 the new one first, each old one leaving by its drain - its workspaces suspended to the bucket and
 resumed on another host.
