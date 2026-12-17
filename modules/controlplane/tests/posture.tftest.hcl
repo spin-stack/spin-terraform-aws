@@ -1883,6 +1883,36 @@ run "a_vpc_range_the_subnets_do_not_fit_is_refused" {
   expect_failures = [var.vpc_cidr]
 }
 
+# A VPC outside the private ranges a runner keeps its workspaces from is one they reach, the
+# control plane's address among it (spin-stack/spin#3356): refused at plan, and one inside a
+# range other than the default's planned.
+run "a_vpc_outside_the_private_ranges_is_refused" {
+  command = plan
+  variables {
+    vpc_cidr = "52.42.0.0/16"
+  }
+  expect_failures = [var.vpc_cidr]
+}
+
+run "a_vpc_at_the_edge_of_a_private_range_is_refused" {
+  command = plan
+  variables {
+    vpc_cidr = "172.32.0.0/16"
+  }
+  expect_failures = [var.vpc_cidr]
+}
+
+run "a_vpc_in_a_private_range_is_planned" {
+  command = plan
+  variables {
+    vpc_cidr = "172.31.0.0/16"
+  }
+  assert {
+    condition     = aws_vpc.this.cidr_block == "172.31.0.0/16"
+    error_message = "a VPC in 172.16.0.0/12 was not the one planned"
+  }
+}
+
 run "the_logs" {
   command = plan
 

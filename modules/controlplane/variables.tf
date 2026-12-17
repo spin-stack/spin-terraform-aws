@@ -64,6 +64,16 @@ variable "vpc_cidr" {
     condition     = can(cidrnetmask(var.vpc_cidr)) && endswith(var.vpc_cidr, "/16")
     error_message = "vpc_cidr is an IPv4 /16, e.g. 10.42.0.0/16."
   }
+  # A runner drops what its machines send to private ranges (spin's netaddr.NodeNetworks), and
+  # only there: a VPC outside them is one its workspaces reach, the control plane's address and
+  # the budget it keeps for the runners there among it (spin-stack/spin#3356).
+  validation {
+    condition = try(anytrue([
+      for private in ["10.0.0.0/8", "100.64.0.0/10", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15"] :
+      cidrhost("${cidrhost(var.vpc_cidr, 0)}/${split("/", private)[1]}", 0) == cidrhost(private, 0)
+    ]), false)
+    error_message = "vpc_cidr lies in 10.0.0.0/8, 100.64.0.0/10, 172.16.0.0/12, 192.168.0.0/16 or 198.18.0.0/15, the private ranges a runner keeps its workspaces from."
+  }
 }
 
 variable "availability_zones" {
