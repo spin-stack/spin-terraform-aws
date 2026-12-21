@@ -126,7 +126,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Install go-tools' task
-        uses: spin-stack/go-tools@f34d3ebccad9ad8578e9c9485a09bd9d292b8446 # v20261211.02
+        uses: spin-stack/go-tools@629ea448f01e9cdefe0d4a4223daf40a7bf4afae # v20261214.01
 
       - name: Tools
         run: task fresh-install:tools
