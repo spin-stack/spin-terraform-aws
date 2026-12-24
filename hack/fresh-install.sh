@@ -491,6 +491,9 @@ upgrade() {
   # This checkout's bootstrap was never initialised - its step ran in the commit before's - and
   # reading an output takes the providers the lock file names.
   tofu -chdir=bootstrap init -lockfile=readonly
+  # The machines this replaces, while AWS still says their addresses: posture judges their calls too.
+  mkdir -p "${RUNNER_TEMP}/posture"
+  run-instances > "${RUNNER_TEMP}/posture/instances-before-upgrade.json"
   (installation)
   cd examples/complete
   local group status reason
@@ -535,6 +538,10 @@ kept() {
   echo "upgrade-kept came through the upgrade with its file"
 }
 
+run-instances() {
+  aws ec2 describe-instances --filters "Name=tag:spin:run,Values=${GITHUB_RUN_ID}"
+}
+
 # What AWS says of what the run made, which no plan can: each instance's metadata options and boot
 # mode, its volumes, what the runner's role may do (the policy simulator, the permissions boundary
 # included) and what it did (CloudTrail). The judging is hack/posture/*.jq, which
@@ -543,7 +550,7 @@ posture() {
   set -euo pipefail
   local dir="${RUNNER_TEMP}/posture" broken="" ids runners runner name role partition account group ips id key
   mkdir -p "${dir}"
-  aws ec2 describe-instances --filters "Name=tag:spin:run,Values=${GITHUB_RUN_ID}" > "${dir}/instances.json"
+  run-instances > "${dir}/instances.json"
   ids=$(jq -r '[.Reservations[].Instances[].InstanceId] | join(",")' "${dir}/instances.json")
   runners=$(jq -r '[.Reservations[].Instances[] | select(any(.Tags[]?; .Key == "spin:role" and .Value == "runner")) | .InstanceId] | join(" ")' "${dir}/instances.json")
   if [ -z "${ids}" ] || [ -z "${runners}" ]; then
@@ -574,7 +581,7 @@ posture() {
 
   # A runner's role is a session named for its instance. CloudTrail's management events reach it
   # minutes late: by now the runner has booted, joined and run the smoke's workspace.
-  ips=$(jq -c '[.Reservations[].Instances[] | .PrivateIpAddress, .PublicIpAddress | select(.)]' "${dir}/instances.json")
+  ips=$(jq -s -c -f hack/posture/addresses.jq "${dir}"/instances*.json)
   for id in ${runners}; do
     aws cloudtrail lookup-events --lookup-attributes "AttributeKey=Username,AttributeValue=${id}" \
       --start-time "$(date -u -d '-4 hours' +%FT%TZ)" > "${dir}/trail-${id}.json"

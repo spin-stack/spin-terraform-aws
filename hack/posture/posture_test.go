@@ -86,3 +86,20 @@ func TestEachFilterSaysNothingOfAKeptPromiseAndNamesEachBrokenOne(t *testing.T) 
 		})
 	}
 }
+
+// An upgrade terminates the runner whose calls the trail holds, and the control plane that sent STS
+// the runner's signed request. AWS then answers both without an address.
+func TestTheTrailOfAReplacedMachineIsJudgedByTheAddressesItHad(t *testing.T) {
+	before := read(t, "testdata/instances.json")
+	after := jq(t, before, `.Reservations[].Instances[] |= (.State.Name = "terminated" | del(.PrivateIpAddress, .PublicIpAddress))`)
+	judge := func(answers ...[]byte) string {
+		ips := jq(t, bytes.Join(answers, nil), string(read(t, "addresses.jq")), "-s", "-c")
+		return strings.TrimSpace(string(jq(t, read(t, "testdata/trail.json"), string(read(t, "trail.jq")), "-r", "--argjson", "ips", string(ips))))
+	}
+	if got := judge(before, after); got != "" {
+		t.Errorf("the calls of machines the upgrade replaced were judged to come from elsewhere:\n%s", got)
+	}
+	if got := judge(after); !strings.Contains(got, "none of the installation's addresses") {
+		t.Errorf("calls from addresses nothing recorded were not named, got:\n%s", got)
+	}
+}
