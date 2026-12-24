@@ -441,6 +441,9 @@ smoke() {
       77) why="the session was refused" ;;
       *) why="it could not run as configured" ;;
     esac
+    # The CLI is told only that a session did not open; the control plane's journal says why.
+    spin admin runner list || true
+    controlplane-journal 'could not|failed|refus|runner.*connect'
     echo "::error::spin smoke exited ${status}: ${why}"
     exit "${status}"
   fi
@@ -644,17 +647,23 @@ host-check() {
 # workspace, its history, the disks runners refuse, the runners and the installation's health, and
 # the control plane's own lines on it and its disks (spin-stack/spin#1332). None stops the others.
 kept-evidence() {
-  local cp id workspace
+  local workspace
   spin -o json workspace get upgrade-kept || true
   spin workspace history upgrade-kept || true
   spin admin volume refused || true
   spin admin runner list || true
   spin admin health || true
+  workspace=$(spin -o json workspace get upgrade-kept | jq -r .id) || return 0
+  controlplane-journal "${workspace}|volume|clone|restor|refus|retired|revoked"
+}
+
+# The last hour of the control plane's journal that matches $1, an extended regular expression.
+controlplane-journal() {
+  local cp id
   cp=$(aws ec2 describe-instances --filters "Name=tag:spin:run,Values=${GITHUB_RUN_ID}" "Name=tag:spin:role,Values=controlplane" \
     "Name=instance-state-name,Values=running" --query 'Reservations[0].Instances[0].InstanceId' --output text) || return 0
-  workspace=$(spin -o json workspace get upgrade-kept | jq -r .id) || return 0
   id=$(aws ssm send-command --instance-ids "${cp}" --document-name AWS-RunShellScript \
-    --parameters "commands=[\"journalctl -u spin-controlplane --no-pager -o cat --since -60min | grep -iE '${workspace}|volume|clone|restor|refus|retired|revoked' | tail -300\"]" \
+    --parameters "commands=[\"journalctl -u spin-controlplane --no-pager -o cat --since -60min | grep -iE '$1' | tail -300\"]" \
     --query Command.CommandId --output text) || return 0
   aws ssm wait command-executed --command-id "${id}" --instance-id "${cp}" || true
   aws ssm get-command-invocation --command-id "${id}" --instance-id "${cp}" --query StandardOutputContent --output text || true
