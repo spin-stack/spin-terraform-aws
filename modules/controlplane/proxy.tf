@@ -269,7 +269,7 @@ resource "aws_launch_template" "proxy" {
 
   tag_specifications {
     resource_type = "instance"
-    tags          = merge(local.tags, { Name = "${local.name}-proxy", "spin:role" = "proxy", "spin:starts-on" = local.proxy_starts_on })
+    tags          = merge(local.tags, local.release_tag, { Name = "${local.name}-proxy", "spin:role" = "proxy", "spin:starts-on" = local.proxy_starts_on })
   }
   tag_specifications {
     resource_type = "volume"

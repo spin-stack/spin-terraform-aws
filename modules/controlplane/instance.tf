@@ -62,7 +62,10 @@ data "aws_ami" "spin_os" {
 }
 
 locals {
-  image = { for role, ami in data.aws_ami.spin_os : role => ami.id }
+  # The release a machine is of, for the plans that find it running (attested_key.tf): none for images
+  # of your own, which the catalog does not have.
+  release_tag = length(var.image_ids) > 0 ? {} : { "spin:release" = local.release }
+  image       = { for role, ami in data.aws_ami.spin_os : role => ami.id }
   # Each image's root device, where a machine's root volume is sized: Spin OS's is /dev/xvda.
   root_device = { for role, ami in data.aws_ami.spin_os : role => ami.root_device_name }
 
@@ -71,8 +74,14 @@ locals {
   # user data names the object, which keeps its name whatever it holds. The hash is of what the
   # object is written with (config.tf), known at plan, where its ETag and version are not. The
   # control plane's includes the installation's configuration, which it applies when it starts.
-  controlplane_starts_on = sha256(join("\n", [yamlencode(local.controlplane_document), yamlencode(local.installation)]))
-  proxy_starts_on        = sha256(yamlencode(local.proxy_document))
+  # Without the builds of a proxy on its way out (still_trusted_of): they leave the document once it is
+  # gone, which is no reason to replace the control plane again.
+  controlplane_starts_on = sha256(join("\n", [yamlencode(merge(local.controlplane_document, {
+    host_attestation = merge(local.controlplane_document.host_attestation, {
+      proxy = merge(local.controlplane_document.host_attestation.proxy, { builds = local.pcrs_of["proxy"] })
+    })
+  })), yamlencode(local.installation)]))
+  proxy_starts_on = sha256(yamlencode(local.proxy_document))
 
   # The names the components dial each other by - the control plane's certificate carries
   # cp.<zone>, and every runner and proxy is configured with it - which each machine points at
@@ -131,7 +140,7 @@ resource "aws_launch_template" "controlplane" {
 
   tag_specifications {
     resource_type = "instance"
-    tags          = merge(local.tags, { Name = "${local.name}-controlplane", "spin:role" = "controlplane", "spin:starts-on" = local.controlplane_starts_on })
+    tags          = merge(local.tags, local.release_tag, { Name = "${local.name}-controlplane", "spin:role" = "controlplane", "spin:starts-on" = local.controlplane_starts_on })
   }
   tag_specifications {
     resource_type = "volume"

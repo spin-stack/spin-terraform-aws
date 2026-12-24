@@ -28,6 +28,14 @@ locals {
   trusted_of = { for role, builds in local.builds_of : role => [for b in builds : b if try(b.revoked == null || b.revoked == "", true)] }
   # The PCRs alone: what the KMS key policies and the proxy's join hold a machine to, a set each.
   pcrs_of = { for role, builds in local.trusted_of : role => [for b in builds : { for pcr in ["pcr4", "pcr7", "pcr12"] : pcr => b[pcr] }] }
+  # What the control plane's key and the proxy's token are answered to besides: the builds of a release a
+  # machine of the role still runs. An update moves the key at once and replaces the machine after, so
+  # until the new one leads - and after a rollback, when it never does - the old one has to open the
+  # database (#193). Once it is gone the next plan drops its builds. Not the runner's: a control plane
+  # serves the hosts of its own release alone.
+  still_trusted_of = { for role, releases in local.still_running : role => flatten([
+    for release in releases : [for b in data.spin_release.running[release].builds[role] : { for pcr in ["pcr4", "pcr7", "pcr12"] : pcr => b[pcr] }]
+  ]) }
   # A writer's builds - the runner's, the control plane's - with what their release signed of each:
   # the statement of its PCRs and the bundle that signs it, which a writer's record carries for a
   # verifier to hold the machine's document to (spin F6b). Its image's own publisher signs it, so a
@@ -42,6 +50,42 @@ locals {
     for role, builds in local.builds_of : role => builds[length(builds) - 1].revoked
     if length(builds) > 0 && try(builds[length(builds) - 1].revoked != null && builds[length(builds) - 1].revoked != "", false)
   } : length(var.image_ids) > 0 ? {} : data.spin_release.this[0].revoked
+}
+
+# The control planes and proxies running now, and the release each says it is of (spin:release, in its
+# launch template). Read at every plan: none on a first install, two of one role while it is replaced.
+# A machine from before the tag says none, and its release is not trusted. With images of your own there
+# is no catalog to read a release's builds from: image_measurements lists the earlier ones.
+locals {
+  still_running = { for role, tag in { "control-plane" = "controlplane", proxy = "proxy" } : role => setsubtract(
+    [for m in data.aws_instance.running : m.tags["spin:release"] if m.tags["spin:role"] == tag], [local.release]
+  ) }
+}
+
+data "aws_instances" "running" {
+  instance_state_names = ["pending", "running"]
+  filter {
+    name   = "tag:spin:installation"
+    values = [local.name]
+  }
+  filter {
+    name   = "tag:spin:role"
+    values = ["controlplane", "proxy"]
+  }
+  filter {
+    name   = "tag-key"
+    values = ["spin:release"]
+  }
+}
+
+data "aws_instance" "running" {
+  for_each    = length(var.image_ids) > 0 ? toset([]) : toset(data.aws_instances.running.ids)
+  instance_id = each.key
+}
+
+data "spin_release" "running" {
+  for_each = setunion(values(local.still_running)...)
+  version  = each.key
 }
 
 # No rotation of this KMS key: KMS rotates no asymmetric key, and a new key-agreement key would be a
@@ -94,11 +138,12 @@ data "aws_iam_policy_document" "encryption_key" {
     ]
     resources = ["*"]
   }
-  # The control plane's role, from a machine whose NitroTPM reports a build of this release's image:
+  # The control plane's role, from a machine whose NitroTPM reports a build of this release's image, or
+  # of one a control plane still runs:
   # its kernel and command line (PCR4, PCR12) and the Secure Boot keys that checked them (PCR7). A
   # statement per build, its three PCRs together: one build's PCR4 with another's PCR12 is no image.
   dynamic "statement" {
-    for_each = local.pcrs_of["control-plane"]
+    for_each = concat(local.pcrs_of["control-plane"], local.still_trusted_of["control-plane"])
     content {
       sid    = "OnlyAnAttestedControlPlane${statement.key + 1}"
       effect = "Allow"

@@ -349,7 +349,10 @@ first sign-in and this removal - in an account of its own, and says what that ac
   are each an autoscaling group of one, and a change to what a machine is - `spin_version`, the
   image, the size - is a new launch template the group's instance refresh rolls out at 100%
   healthy: the new machine starts before the old one is retired, and a launch hook holds the
-  refresh until it says it serves, abandoning it - and keeping the old - if it never does. A new
+  refresh until it says it serves, abandoning it - and keeping the old - if it never does. While a
+  control plane or a proxy of the release before still runs, its builds stay trusted beside the
+  new ones (`attested_key.tf`): the old control plane opens the database until the new one leads,
+  and goes on doing so if it never does. The first apply after it is gone drops them. A new
   control plane points `cp.` at itself and starts, which takes the term: the old one,
   superseded, closes and stays down, and runners and the proxy reconnect within seconds while
   every workspace runs on. A new control plane that fails before it is in service hands the
