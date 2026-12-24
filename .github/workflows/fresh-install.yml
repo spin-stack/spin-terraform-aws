@@ -367,6 +367,10 @@ jobs:
         if: (failure() || cancelled()) && steps.install.outcome != 'skipped'
         run: task fresh-install -- why
 
+      - name: Why, from the control plane
+        if: (failure() || cancelled()) && steps.install.outcome != 'skipped'
+        run: task fresh-install -- why-controlplane
+
       - name: Remove the delegation
         if: always() && steps.delegate.outcome == 'success'
         env:
