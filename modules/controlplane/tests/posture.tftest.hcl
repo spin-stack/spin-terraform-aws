@@ -21,6 +21,12 @@ override_data {
   values = { default_vcpus = 2 }
 }
 
+# No machine of the installation runs yet, but where a run says so.
+override_data {
+  target = data.aws_instances.running
+  values = { ids = [] }
+}
+
 # The Spin OS image of the release, as spin-stack/ami registers one.
 override_data {
   target = data.aws_ami.spin_os
@@ -1501,6 +1507,91 @@ run "the_machines_boot_their_roles_image_of_the_release" {
   assert {
     condition     = yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.runner == [{ pcr4 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", pcr7 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", pcr12 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
     error_message = "a host does not join as the runner's build the catalog trusts"
+  }
+}
+
+# An update moves the key before the machines. While a control plane or a proxy of the release before
+# runs, that release's builds of its role are trusted beside the new one's - and no other role's - so the
+# old control plane opens the database until the new one leads, and after a rollback (#193). Their
+# leaving again replaces no machine.
+run "an_update_trusts_the_release_still_running" {
+  command = plan
+  variables {
+    spin_version       = "edge"
+    image_ids          = {}
+    image_measurements = null
+  }
+  override_data {
+    target = data.spin_release.this
+    values = {
+      release = "v20261117.01"
+      images = {
+        "control-plane" = { "us-east-2" = "ami-0c0c0c0c0c0c0c0c0" }
+        runner          = { "us-east-2" = "ami-0d0d0d0d0d0d0d0d0" }
+        proxy           = { "us-east-2" = "ami-0e0e0e0e0e0e0e0e0" }
+      }
+      revisions = { "control-plane" = "r1", runner = "r1", proxy = "r1" }
+      builds = {
+        "control-plane" = [{ revision = "r1", pcr4 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", pcr7 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", pcr12 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
+        runner          = [{ revision = "r1", pcr4 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", pcr7 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", pcr12 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
+        proxy           = [{ revision = "r1", pcr4 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", pcr7 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", pcr12 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
+      }
+      revoked = {}
+    }
+  }
+  override_data {
+    target = data.spin_release.running
+    values = {
+      release = "v20261116.01"
+      images = {
+        "control-plane" = { "us-east-2" = "ami-0c0c0c0c0c0c0c0c0" }
+        runner          = { "us-east-2" = "ami-0d0d0d0d0d0d0d0d0" }
+        proxy           = { "us-east-2" = "ami-0e0e0e0e0e0e0e0e0" }
+      }
+      revisions = { "control-plane" = "r1", runner = "r1", proxy = "r1" }
+      builds = {
+        "control-plane" = [{ revision = "r1", pcr4 = "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", pcr7 = "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", pcr12 = "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
+        runner          = [{ revision = "r1", pcr4 = "222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222", pcr7 = "222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222", pcr12 = "222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
+        proxy           = [{ revision = "r1", pcr4 = "333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333", pcr7 = "333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333", pcr12 = "333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333", statement = "c3RhdGVtZW50", bundle = "eyJzaWduZWQiOjF9" }]
+      }
+      revoked = {}
+    }
+  }
+  override_data {
+    target = data.aws_instances.running
+    values = { ids = ["i-0c", "i-0e"] }
+  }
+  override_data {
+    target = data.aws_instance.running["i-0c"]
+    values = { tags = { "spin:role" = "controlplane", "spin:release" = "v20261116.01" } }
+  }
+  override_data {
+    target = data.aws_instance.running["i-0e"]
+    values = { tags = { "spin:role" = "proxy", "spin:release" = "v20261116.01" } }
+  }
+
+  assert {
+    condition     = toset(flatten([for s in data.aws_iam_policy_document.encryption_key.statement : [for c in s.condition : c.values if c.variable == "kms:RecipientAttestation:NitroTPMPCR4"] if s.effect == "Allow"])) == toset([join("", [for i in range(96) : "a"]), join("", [for i in range(96) : "1"])])
+    error_message = "the control plane's key is not answered to the new release's control plane and the one still running, and to no other machine"
+  }
+  assert {
+    condition     = [for b in yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.proxy.builds : substr(b.pcr4, 0, 1)] == ["f", "3"]
+    error_message = "the proxy still running is given no token by the new control plane"
+  }
+  assert {
+    condition     = [for b in yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.runner : substr(b.pcr4, 0, 1)] == ["b"]
+    error_message = "a host of the release before joins the new control plane"
+  }
+  assert {
+    condition = aws_launch_template.controlplane.tag_specifications[0].tags["spin:starts-on"] == sha256(join("\n", [yamlencode(merge(local.controlplane_document, {
+      host_attestation = merge(local.controlplane_document.host_attestation, { proxy = { principal = local.proxy_role_arn, builds = [{ for k in ["pcr4", "pcr7", "pcr12"] : k => join("", [for i in range(96) : "f"]) }] } })
+    })), yamlencode(local.installation)]))
+    error_message = "the control plane is replaced again once the old proxy is gone and its builds leave the document"
+  }
+  # What the next update finds them by.
+  assert {
+    condition     = alltrue([for t in [aws_launch_template.controlplane, aws_launch_template.proxy] : t.tag_specifications[0].tags["spin:release"] == "v20261117.01"])
+    error_message = "a machine does not say the release it is of, so the next update trusts it no longer"
   }
 }
 
