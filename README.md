@@ -327,7 +327,7 @@ first sign-in and this removal - in an account of its own, and says what that ac
   $32 a month and a charge per GB before a workspace runs; an interface endpoint is $7 a
   month per zone each. A public address is not an open door: each machine's security group is
   what the internet may reach of it, and for all but one of them that is nothing.
-- **The proxy is the only machine the internet reaches**, on 80 and 443 (UDP too, for HTTP/3),
+- **The proxy is the only machine the internet reaches**, on 80 and 443, TCP alone,
   and it holds nothing but its own certificates and the CA certificate it trusts the control
   plane by. The control
   plane has no rule for the internet at all - its public address is a way out - and its 8080
