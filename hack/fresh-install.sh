@@ -441,9 +441,6 @@ smoke() {
       77) why="the session was refused" ;;
       *) why="it could not run as configured" ;;
     esac
-    # The CLI is told only that a session did not open; the control plane's journal says why.
-    spin admin runner list || true
-    controlplane-journal 'could not|failed|refus|runner.*connect'
     echo "::error::spin smoke exited ${status}: ${why}"
     exit "${status}"
   fi
@@ -677,10 +674,16 @@ why() {
   tofu output -json update_status | jq -r '.[]' | while read -r cmd; do eval "${cmd}" || true; done
 }
 
+# What the control plane logged of a failure: the CLI is told only that a session did not open. A step
+# of its own and never the redirect's: before the upgrade, smoke and why are an older commit's.
+why-controlplane() {
+  controlplane-journal 'could not|failed|refus|runner.*connect'
+}
+
 case "${1:-}" in
-  release | previous | openssh-key | openssh | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why) "$1" ;;
+  release | previous | openssh-key | openssh | cli | cost | domain | bootstrap | installation | delegate | undelegate | wait-machines | sign-in | smoke | posture | walk-pool | member | walk | host-check | keep | upgrade | kept | why | why-controlplane) "$1" ;;
   *)
-    echo "usage: $0 release|previous|openssh-key|openssh|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why" >&2
+    echo "usage: $0 release|previous|openssh-key|openssh|cli|cost|domain|bootstrap|installation|delegate|undelegate|wait-machines|sign-in|smoke|posture|walk-pool|member|walk|host-check|keep|upgrade|kept|why|why-controlplane" >&2
     exit 2
     ;;
 esac
