@@ -1510,7 +1510,7 @@ run "the_machines_boot_their_roles_image_of_the_release" {
   }
 }
 
-# An update moves the key before the machines. While a control plane or a proxy of the release before
+# An update moves the key before the machines. While a control plane, a proxy or a runner of the release before
 # runs, that release's builds of its role are trusted beside the new one's - and no other role's - so the
 # old control plane opens the database until the new one leads, and after a rollback (#193). Their
 # leaving again replaces no machine.
@@ -1559,11 +1559,15 @@ run "an_update_trusts_the_release_still_running" {
   }
   override_data {
     target = data.aws_instances.running
-    values = { ids = ["i-0c", "i-0e"] }
+    values = { ids = ["i-0c", "i-0d", "i-0e"] }
   }
   override_data {
     target = data.aws_instance.running["i-0c"]
     values = { tags = { "spin:role" = "controlplane", "spin:release" = "v20261116.01" } }
+  }
+  override_data {
+    target = data.aws_instance.running["i-0d"]
+    values = { tags = { "spin:role" = "runner", "spin:release" = "v20261116.01" } }
   }
   override_data {
     target = data.aws_instance.running["i-0e"]
@@ -1577,6 +1581,16 @@ run "an_update_trusts_the_release_still_running" {
   assert {
     condition     = [for b in yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.proxy.builds : substr(b.pcr4, 0, 1)] == ["f", "3"]
     error_message = "the proxy still running is given no token by the new control plane"
+  }
+  assert {
+    condition = alltrue([for policy in [data.aws_iam_policy_document.volume_keys, data.aws_iam_policy_document.identity_key] :
+      flatten([for s in policy.statement : [for c in s.condition : [for v in c.values : substr(v, 0, 1)] if c.variable == "kms:RecipientAttestation:NitroTPMPCR4"] if s.effect == "Allow"]) == ["b", "2"]
+    ])
+    error_message = "a runner still running opens no key of its workspaces, or a machine of another role does"
+  }
+  assert {
+    condition     = output.runners.release_tag["spin:release"] == "v20261117.01"
+    error_message = "the runners module is not told the release its machines are of"
   }
   assert {
     condition     = [for b in yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.runner : substr(b.pcr4, 0, 1)] == ["b"]

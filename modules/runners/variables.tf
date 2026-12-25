@@ -23,7 +23,7 @@ variable "controlplane" {
 }
 
 variable "runners" {
-  description = "The control plane module's runners output: what it decides of the runners - the launch template's name, which it makes each host class's group from, its role, what the template's machines need of an instance type, and what the quota is sized by."
+  description = "The control plane module's runners output: what it decides of the runners - the launch template's name, which it makes each host class's group from, its role, what the template's machines need of an instance type, what the quota is sized by, and the tag that says the release a machine is of."
   type = object({
     launch_template   = string
     controlplane_role = string
@@ -31,6 +31,7 @@ variable "runners" {
     max_hosts         = number
     spot              = bool
     data_volume_gb    = number
+    release_tag       = map(string)
   })
 }
 

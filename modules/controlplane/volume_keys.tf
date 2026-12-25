@@ -104,11 +104,12 @@ data "aws_iam_policy_document" "volume_keys" {
     }
   }
   # A grant: a session of the volume-keys role, tagged with the owner, decrypts that owner's keys,
-  # answered to a runner of a build of this release's image - its kernel and command line (PCR4,
+  # answered to a runner of a build of this release's image, or of one a runner still runs
+  # (still_trusted_of) - its kernel and command line (PCR4,
   # PCR12) and the Secure Boot keys that checked them (PCR7) - a statement per build
   # (attested_key.tf).
   dynamic "statement" {
-    for_each = local.pcrs_of["runner"]
+    for_each = concat(local.pcrs_of["runner"], local.still_trusted_of["runner"])
     content {
       sid    = "OnlyAnAttestedRunnerOpensAKey${statement.key + 1}"
       effect = "Allow"

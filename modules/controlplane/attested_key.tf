@@ -28,11 +28,12 @@ locals {
   trusted_of = { for role, builds in local.builds_of : role => [for b in builds : b if try(b.revoked == null || b.revoked == "", true)] }
   # The PCRs alone: what the KMS key policies and the proxy's join hold a machine to, a set each.
   pcrs_of = { for role, builds in local.trusted_of : role => [for b in builds : { for pcr in ["pcr4", "pcr7", "pcr12"] : pcr => b[pcr] }] }
-  # What the control plane's key and the proxy's token are answered to besides: the builds of a release a
-  # machine of the role still runs. An update moves the key at once and replaces the machine after, so
+  # What the control plane's key, the proxy's token and the runners' keys are answered to besides: the
+  # builds of a release a machine of the role still runs. An update moves the key at once and replaces the machine after, so
   # until the new one leads - and after a rollback, when it never does - the old one has to open the
-  # database (#193). Once it is gone the next plan drops its builds. Not the runner's: a control plane
-  # serves the hosts of its own release alone.
+  # database (#193). Once it is gone the next plan drops its builds. A runner of the release before opens
+  # its workspaces' keys as long as it runs (volume_keys.tf, identity.tf), but joins no more: a
+  # control plane takes hosts of its own release alone (host_attestation.runner, config.tf).
   still_trusted_of = { for role, releases in local.still_running : role => flatten([
     for release in releases : [for b in data.spin_release.running[release].builds[role] : { for pcr in ["pcr4", "pcr7", "pcr12"] : pcr => b[pcr] }]
   ]) }
@@ -52,12 +53,12 @@ locals {
   } : length(var.image_ids) > 0 ? {} : data.spin_release.this[0].revoked
 }
 
-# The control planes and proxies running now, and the release each says it is of (spin:release, in its
-# launch template). Read at every plan: none on a first install, two of one role while it is replaced.
+# The control planes, proxies and runners running now, and the release each says it is of
+# (spin:release, in its launch template). Read at every plan: none on a first install, two of one role while it is replaced.
 # A machine from before the tag says none, and its release is not trusted. With images of your own there
 # is no catalog to read a release's builds from: image_measurements lists the earlier ones.
 locals {
-  still_running = { for role, tag in { "control-plane" = "controlplane", proxy = "proxy" } : role => setsubtract(
+  still_running = { for role, tag in { "control-plane" = "controlplane", proxy = "proxy", runner = "runner" } : role => setsubtract(
     [for m in data.aws_instance.running : m.tags["spin:release"] if m.tags["spin:role"] == tag], [local.release]
   ) }
 }
@@ -70,7 +71,7 @@ data "aws_instances" "running" {
   }
   filter {
     name   = "tag:spin:role"
-    values = ["controlplane", "proxy"]
+    values = ["controlplane", "proxy", "runner"]
   }
   filter {
     name   = "tag-key"

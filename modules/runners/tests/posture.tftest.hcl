@@ -42,6 +42,7 @@ variables {
     max_hosts         = 1
     spot              = true
     data_volume_gb    = 0
+    release_tag       = { "spin:release" = "v20261117.01" }
   }
 }
 
@@ -86,6 +87,10 @@ run "a_runner_is_reached_by_nothing" {
     error_message = "a runner's machine or disk is not tagged as a runner's, and its cost is no role's"
   }
   assert {
+    condition     = [for t in aws_launch_template.runner.tag_specifications : t.tags["spin:release"] if t.resource_type == "instance"] == ["v20261117.01"]
+    error_message = "a runner does not say the release it is of, so the next update takes its workspaces' keys from it"
+  }
+  assert {
     condition     = alltrue([for b in aws_launch_template.runner.block_device_mappings : b.ebs[0].encrypted == "true"])
     error_message = "a runner's disk is not encrypted"
   }
@@ -114,7 +119,7 @@ run "a_runners_disks_are_under_the_installations_key" {
   command = plan
 
   variables {
-    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 48, max_hosts = 1, spot = true, data_volume_gb = 100 }
+    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 48, max_hosts = 1, spot = true, data_volume_gb = 100, release_tag = {} }
   }
 
   assert {
@@ -187,7 +192,7 @@ run "the_groups_are_the_control_planes_and_start_only_this_template" {
 run "the_quota_is_sized_by_the_largest_runner" {
   command = plan
   variables {
-    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 64, max_hosts = 2, spot = true, data_volume_gb = 0 }
+    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 64, max_hosts = 2, spot = true, data_volume_gb = 0, release_tag = {} }
   }
   assert {
     condition     = aws_servicequotas_service_quota.runners[0].value == 128
@@ -205,7 +210,7 @@ run "the_quota_is_sized_by_the_largest_runner" {
 run "the_quota_the_runners_need_is_asked_for" {
   command = plan
   variables {
-    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 48, max_hosts = 2, spot = true, data_volume_gb = 0 }
+    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 48, max_hosts = 2, spot = true, data_volume_gb = 0, release_tag = {} }
   }
   assert {
     condition = (
@@ -224,7 +229,7 @@ run "the_quota_the_runners_need_is_asked_for" {
 run "on_demand_runners_share_their_quota" {
   command = plan
   variables {
-    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 48, max_hosts = 1, spot = false, data_volume_gb = 0 }
+    runners = { launch_template = "spin-runner", controlplane_role = "spin-us-east-2-controlplane", vcpus_max = 48, max_hosts = 1, spot = false, data_volume_gb = 0, release_tag = {} }
   }
   assert {
     condition = (
