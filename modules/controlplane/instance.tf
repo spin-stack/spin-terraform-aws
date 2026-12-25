@@ -74,11 +74,12 @@ locals {
   # user data names the object, which keeps its name whatever it holds. The hash is of what the
   # object is written with (config.tf), known at plan, where its ETag and version are not. The
   # control plane's includes the installation's configuration, which it applies when it starts.
-  # Without the builds of a proxy on its way out (still_trusted_of): they leave the document once it is
-  # gone, which is no reason to replace the control plane again.
+  # Without the builds of a runner or a proxy on its way out (still_signed_of, still_trusted_of): they
+  # leave the document once it is gone, which is no reason to replace the control plane again.
   controlplane_starts_on = sha256(join("\n", [yamlencode(merge(local.controlplane_document, {
     host_attestation = merge(local.controlplane_document.host_attestation, {
-      proxy = merge(local.controlplane_document.host_attestation.proxy, { builds = local.pcrs_of["proxy"] })
+      runner = local.signed_of["runner"]
+      proxy  = merge(local.controlplane_document.host_attestation.proxy, { builds = local.pcrs_of["proxy"] })
     })
   })), yamlencode(local.installation)]))
   proxy_starts_on = sha256(yamlencode(local.proxy_document))

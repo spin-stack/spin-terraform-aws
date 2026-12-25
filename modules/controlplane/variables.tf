@@ -391,7 +391,7 @@ variable "max_runners" {
 }
 
 variable "runner_rollout" {
-  description = "How a new release reaches the runners. idle: when the fleet next empties - no workspace running, starting or being saved - the next host boots it, and no workspace is moved for it; until then a host keeps the old release, which a replaced control plane refuses when it registers again. rolling: the hosts are replaced at once, one at a time, each old one's workspaces suspended to the bucket and resumed on the new one - for a fleet that never empties."
+  description = "How a new release reaches the runners. idle: when the fleet next empties - no workspace running, starting or being saved - the next host boots it, and no workspace is moved for it; until then a host of the old release keeps the workspaces it runs and takes no new one, and what it still runs drain_within_hours (24, an installation setting) after the update is suspended. rolling: the hosts are replaced at once, one at a time, each old one's workspaces suspended to the bucket and resumed on the new one - for a fleet that never empties."
   type        = string
   default     = "idle"
   nullable    = false

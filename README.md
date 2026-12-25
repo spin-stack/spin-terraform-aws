@@ -151,20 +151,32 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name <group>
 A runner cannot take a release in place either - its root is read-only and verified - and how it
 gets one is `runner_rollout`. `idle`, the default, replaces no host while it runs a workspace: the
 control plane empties the group once nothing runs, starts or is still being saved to the bucket, and
-the next host it starts boots the new release. A control plane serves hosts of its own release and
-no other: once the update has replaced it, a host still on the old release is refused when it
-registers again. A host refused by a newer release for ten minutes, with no registration accepted
-between, stops the workspaces it runs, saving their disks to the bucket. The control plane revokes
-it thirty minutes after the new control plane starts, and moves each workspace to a host of the new
-release the installation setting `rehome_after_seconds` (300 by default) later, which starts it from
-its disk; their memory is not kept. So a workspace on such a host is down for roughly 20 to 25
-minutes of an update. With `rehome_after_seconds` 0 the control plane never moves one on its own,
-and the stopped workspaces wait for a person. One that left more on the host than it saved to the
-bucket, past `rehome_max_unpublished_bytes` (0 by default, so anything at all), waits for a person
-too, as does one whose host never said what it had saved. The ten minutes are for an update that
-does not come into service and hands the name back: its old control plane accepts the host again,
-and nothing stops. A host of a release before spin-stack/spin#1332 keeps them running, unreachable,
-until its machine goes.
+the next host it starts boots the new release. What a host of the old release runs when the control
+plane is replaced goes on running there, reached as before. The host takes no new workspace, and the
+autoscaler replaces its machine once nothing is left on it. A workspace suspended there next starts
+on a host of the new release, from its disk: its memory is of the old release and is not kept. The
+installation setting `drain_within_hours` (24 by default) after the update, what still runs on the
+host is suspended.
+
+That needs both ends of the update to be of a release that does it. The control plane reads the
+builds of the hosts still running from this module, which finds them by their `spin:release` tag:
+
+- The new release is one after v20261224.04. An earlier control plane refuses every host of another
+  release.
+- The host runs v20261223.01 or later. A new control plane refuses one of a release before that.
+- The host's machine was started by a version of this module that tags it. One started before has no
+  tag, so the first update after moving to this version suspends its workspaces within thirty
+  minutes, and they start again on a host of the new release from their disks. To avoid that, move
+  the module first, with the same `spin_version`, and update once each runner has been replaced.
+
+A host refused by a newer release for ten minutes, with no registration accepted between, stops the
+workspaces it runs, saving their disks to the bucket. The control plane revokes it thirty minutes
+after it starts, and moves each workspace to a host of the new release the installation setting
+`rehome_after_seconds` (300 by default) later. So a workspace on such a host is down for roughly 20
+to 25 minutes of an update, and its memory is not kept. With `rehome_after_seconds` 0, or when the
+workspace left more on the host than `rehome_max_unpublished_bytes` (0 by default) allows, it waits
+for a person. An update that hands the name back within the ten minutes stops nothing.
+
 `rolling` is for a fleet that never empties: the hosts are replaced at once, one at a time with
 the new one first, each old one leaving by its drain - its workspaces suspended to the bucket and
 resumed on another host.
@@ -318,10 +330,11 @@ first sign-in and this removal - in an account of its own, and says what that ac
   runners' role reads its own document and nothing else.
 - **A runner runs its image's release**, and nothing else: its machine fetches nothing and hands
   over to no other `spin-boot`. Whether the control plane serves a runner of that release is the
-  control plane's to say when the runner registers (spin's `internal/controlplane/compat`: a
-  host of its own release, and no other), so while an update replaces the control plane - or
-  after one is abandoned - the old one goes on serving the runners of its release, and the new one
-  refuses them. A runner of another release is a runner of another image.
+  control plane's to say when the runner registers (spin's `internal/controlplane/compat`). One of
+  an earlier release keeps the workspaces it runs and takes no new one until it is empty; one of a
+  later release, or of one too old, is refused. So after an update is abandoned, the old control
+  plane goes on serving the runners of its release. A runner of another release is a runner of
+  another image.
 - **No NAT gateway, no interface endpoints.** Every machine has a public address in a public
   subnet, and the bucket is reached through the S3 gateway endpoint, which is free. A NAT is
   $32 a month and a charge per GB before a workspace runs; an interface endpoint is $7 a
