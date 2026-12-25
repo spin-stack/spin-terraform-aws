@@ -302,7 +302,7 @@ the installation's CA and secrets, and the document each machine starts on. The 
 | runner\_document\_arn | The runners' document, the one object of the documents' bucket the runners' role reads. |
 | runner\_idle\_minutes | How long the fleet is idle before the runners' group is emptied, which is why a first workspace waits for a machine's boot. |
 | runner\_user\_data | A runner's user data: its role and the runners' document, as the systemd credentials Spin OS's spin-boot takes. |
-| runners | What this module decides of the runners, for the runners module: the launch template's name, which the control plane makes each host class's group from, its role, which the runners module grants the groups to, what a template's machine needs of an instance type, and what the quota is sized by. |
+| runners | What this module decides of the runners, for the runners module: the launch template's name, which the control plane makes each host class's group from, its role, which the runners module grants the groups to, what a template's machine needs of an instance type, what the quota is sized by, and the tag that says the release a machine is of. |
 | security\_group\_id | The control plane's group; the runners module opens 8080 on it to its own. |
 | session\_manager\_policy\_arn | Session Manager into a machine, and nothing else of SSM: what the runners' role is given in place of AmazonSSMManagedInstanceCore, which reads every parameter. |
 | standard\_vcpus | The on-demand standard vCPUs the control plane's and the proxy's machines take at most: two of each while an update replaces one. The runners module counts them against the quota on-demand runners share. |

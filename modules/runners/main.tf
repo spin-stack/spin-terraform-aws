@@ -159,10 +159,11 @@ resource "aws_launch_template" "runner" {
   user_data = base64encode(var.controlplane.runner_user_data)
 
   # spin:role is how the bill is read by role (a cost allocation tag, bootstrap/cost.tf); no policy
-  # here decides anything by a runner's.
+  # here decides anything by a runner's. The release tag is what the control plane module's plans read
+  # to keep the keys of a runner still running (attested_key.tf).
   tag_specifications {
     resource_type = "instance"
-    tags          = merge(local.tags, { Name = "${local.name}-runner", "spin:role" = "runner" })
+    tags          = merge(local.tags, var.runners.release_tag, { Name = "${local.name}-runner", "spin:role" = "runner" })
   }
   tag_specifications {
     resource_type = "volume"
