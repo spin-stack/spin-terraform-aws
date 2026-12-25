@@ -1593,14 +1593,14 @@ run "an_update_trusts_the_release_still_running" {
     error_message = "the runners module is not told the release its machines are of"
   }
   assert {
-    condition     = [for b in yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.runner : substr(b.pcr4, 0, 1)] == ["b"]
-    error_message = "a host of the release before joins the new control plane"
+    condition     = [for b in yamldecode(aws_s3_object.document["control-plane"].content).host_attestation.runner : "${substr(b.pcr4, 0, 1)} ${b.statement} ${b.bundle}"] == ["b c3RhdGVtZW50 eyJzaWduZWQiOjF9", "2 c3RhdGVtZW50 eyJzaWduZWQiOjF9"]
+    error_message = "a runner still running is refused by the new control plane, or its writes carry nothing its release signed"
   }
   assert {
     condition = aws_launch_template.controlplane.tag_specifications[0].tags["spin:starts-on"] == sha256(join("\n", [yamlencode(merge(local.controlplane_document, {
-      host_attestation = merge(local.controlplane_document.host_attestation, { proxy = { principal = local.proxy_role_arn, builds = [{ for k in ["pcr4", "pcr7", "pcr12"] : k => join("", [for i in range(96) : "f"]) }] } })
+      host_attestation = merge(local.controlplane_document.host_attestation, { runner = local.signed_of["runner"], proxy = { principal = local.proxy_role_arn, builds = [{ for k in ["pcr4", "pcr7", "pcr12"] : k => join("", [for i in range(96) : "f"]) }] } })
     })), yamlencode(local.installation)]))
-    error_message = "the control plane is replaced again once the old proxy is gone and its builds leave the document"
+    error_message = "the control plane is replaced again once the old runner and proxy are gone and their builds leave the document"
   }
   # What the next update finds them by.
   assert {

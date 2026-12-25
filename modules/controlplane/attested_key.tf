@@ -32,10 +32,13 @@ locals {
   # builds of a release a machine of the role still runs. An update moves the key at once and replaces the machine after, so
   # until the new one leads - and after a rollback, when it never does - the old one has to open the
   # database (#193). Once it is gone the next plan drops its builds. A runner of the release before opens
-  # its workspaces' keys as long as it runs (volume_keys.tf, identity.tf), but joins no more: a
-  # control plane takes hosts of its own release alone (host_attestation.runner, config.tf).
-  still_trusted_of = { for role, releases in local.still_running : role => flatten([
-    for release in releases : [for b in data.spin_release.running[release].builds[role] : { for pcr in ["pcr4", "pcr7", "pcr12"] : pcr => b[pcr] }]
+  # its workspaces' keys (volume_keys.tf, identity.tf) and joins the new control plane
+  # (host_attestation.runner, config.tf) as long as it runs: its workspaces go on there until it is
+  # empty (spin-stack/spin#4147).
+  still_trusted_of = { for role, builds in local.still_signed_of : role => [for b in builds : { for pcr in ["pcr4", "pcr7", "pcr12"] : pcr => b[pcr] }] }
+  # The same, with what their release signed of each (signed_of).
+  still_signed_of = { for role, releases in local.still_running : role => flatten([
+    for release in releases : [for b in data.spin_release.running[release].builds[role] : { for k in ["pcr4", "pcr7", "pcr12", "statement", "bundle"] : k => b[k] }]
   ]) }
   # A writer's builds - the runner's, the control plane's - with what their release signed of each:
   # the statement of its PCRs and the bundle that signs it, which a writer's record carries for a

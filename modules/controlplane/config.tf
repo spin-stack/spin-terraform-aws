@@ -90,12 +90,12 @@ locals {
     bootstrap_admin = { email = local.admin_email }
     # The builds of the runner's image a host may join as, and of the proxy's the proxy is given
     # its token as - with the proxy's role - by what each NitroTPM measures: this release's not
-    # revoked, as the catalog has them, and the proxy's of a release one still runs
+    # revoked, as the catalog has them, and those of a release one still runs
     # (attested_key.tf). A machine of any other is given
     # nothing. The runner's and the control plane's carry what their release signed of them, which
     # each records its key as a writer of volumes with.
     host_attestation = {
-      runner        = local.signed_of["runner"]
+      runner        = concat(local.signed_of["runner"], local.still_signed_of["runner"])
       proxy         = { principal = local.proxy_role_arn, builds = concat(local.pcrs_of["proxy"], local.still_trusted_of["proxy"]) }
       control_plane = local.signed_of["control-plane"]
     }
