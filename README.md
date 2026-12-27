@@ -153,6 +153,14 @@ v20261227.01. One of an earlier release does not ask, and the group starts the n
 again for up to an hour before it goes back by itself: each time, a control plane takes the database
 from the one that serves.
 
+An apply writes each role's document over the last. After an update that was rolled back the newest
+is the new release's, and a machine of the release before that starts then - one its group replaces,
+or a runner more - reads the last document written for its own release, which the bucket keeps for 30
+days. The control plane starts its runners from its own release's launch template version in the same
+way. Both need the release that runs to be one after v20261227.02. An earlier one refuses the new
+release's document, and its group can replace no machine until `spin_version` is the old release's
+again and applied.
+
 A change to anything else a machine starts on -
 `installation_config`, the autoscaling settings, the control plane's or the proxy's instance
 type - rolls out the same way. A change to a machine's document alone reaches it when it next starts; to start one now:
@@ -170,6 +178,13 @@ autoscaler replaces its machine once nothing is left on it. A workspace suspende
 on a host of the new release, from its disk: its memory is of the old release and is not kept. The
 installation setting `drain_within_hours` (24 by default) after the update, what still runs on the
 host is suspended.
+
+A release after v20261227.02 does none of that until a runner of it has joined. An image that does not
+come up then ends nothing that runs. The control plane asks for one runner at a time as a try, and
+waits longer after each that does not join. In a group at its most hosts one old host makes place for
+the try: one that holds nothing, or the one that holds least. No second one is emptied for it. With one
+host, its workspaces are suspended to their disks and start again once a runner joins. Admin -> Overview
+says so when two tries in a row did not.
 
 That needs both ends of the update to be of a release that does it. The control plane reads the
 builds of the hosts still running from this module, which finds them by their `spin:release` tag:
@@ -192,7 +207,7 @@ for a person. An update that hands the name back within the ten minutes stops no
 
 `rolling` is for a fleet that never empties: the hosts are replaced at once, one at a time with
 the new one first, each old one leaving by its drain - its workspaces suspended to the bucket and
-resumed on another host.
+resumed on another host. A release after v20261227.02 begins once a first new runner has joined.
 
 A release older than the one that last started the database refuses to start on it: going back
 past a change to the schema is a restore of the database from its archive to a point before it,

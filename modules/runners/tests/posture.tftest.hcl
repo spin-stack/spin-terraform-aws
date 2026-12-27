@@ -129,8 +129,8 @@ run "a_runners_disks_are_under_the_installations_key" {
   }
 }
 
-# A runner joins by who it is, so its role reads its document and nothing else: no token, and no
-# credential to the bucket, which the control plane mints an hour at a time.
+# A runner joins by who it is, so its role reads its document, at any version of it, and nothing else:
+# no token, and no credential to the bucket, which the control plane mints an hour at a time.
 run "a_runners_role_reads_its_document" {
   command = plan
 
@@ -139,9 +139,22 @@ run "a_runners_role_reads_its_document" {
     error_message = "the runners' role carries no boundary"
   }
   assert {
-    condition = length(data.aws_iam_policy_document.runner.statement) == 1 && alltrue([for s in data.aws_iam_policy_document.runner.statement :
-    s.actions == toset(["s3:GetObject"]) && s.resources == toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/runner.yaml"])])
-    error_message = "the runners' role may do more than read its document"
+    condition = [for s in data.aws_iam_policy_document.runner.statement : {
+      actions   = s.actions, resources = s.resources
+      condition = [for c in s.condition : "${c.test} ${c.variable} ${join(",", c.values)}"]
+      }] == [
+      {
+        actions   = toset(["s3:GetObject", "s3:GetObjectVersion"])
+        resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/runner.yaml"])
+        condition = []
+      },
+      {
+        actions   = toset(["s3:ListBucketVersions"])
+        resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2"])
+        condition = ["StringEquals s3:prefix runner.yaml"]
+      },
+    ]
+    error_message = "the runners' role may do other than read its document and its versions"
   }
   # The role's name is the one the installation's configuration names as a host's
   # (modules/controlplane, host_join): a runner of another role joins nothing.

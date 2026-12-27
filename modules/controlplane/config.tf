@@ -19,9 +19,10 @@ locals {
   # Each role's document, by its bucket's name rather than the bucket's attributes: known at plan,
   # as the user data that names it and the policies that grant it are. "docs" and not "documents":
   # the longest name a bucket of this installation may have is "<name>-database-...".
-  documents_bucket = "${local.name}-docs-${local.account}-${local.region}"
-  document_key     = { for role in ["control-plane", "proxy", "runner"] : role => "${role}.yaml" }
-  document_arn     = { for role, key in local.document_key : role => "${local.arn}:s3:::${local.documents_bucket}/${key}" }
+  documents_bucket     = "${local.name}-docs-${local.account}-${local.region}"
+  documents_bucket_arn = "${local.arn}:s3:::${local.documents_bucket}"
+  document_key         = { for role in ["control-plane", "proxy", "runner"] : role => "${role}.yaml" }
+  document_arn         = { for role, key in local.document_key : role => "${local.documents_bucket_arn}/${key}" }
 
   # A document and a parameter, as spin reads one: with its region, which a machine's SDK does not
   # otherwise know.
@@ -159,8 +160,9 @@ locals {
     }
   }
 
-  # A runner's release is not here: it is the control plane's, asked of it once the runner has
-  # joined, because the control plane an update is replacing may be either release for a while.
+  # The release is the one this apply wrote it for, as in the others: after an update that was rolled
+  # back, a machine of the release before reads the last version of its document that names its own
+  # (iam.tf's ItsDocumentsVersions). Whether a runner is served is its control plane's to say.
   runner_document = {
     provider      = local.controlplane_document.provider
     control_plane = local.url
@@ -170,9 +172,10 @@ locals {
     relay_dial = "${local.proxy_host}:443"
     telemetry  = local.telemetry_of
     install = {
-      log    = local.boot_log
-      launch = { aws = { region = local.region } }
-      join   = { audience = local.join_audience }
+      release = local.release
+      log     = local.boot_log
+      launch  = { aws = { region = local.region } }
+      join    = { audience = local.join_audience }
     }
   }
 

@@ -45,8 +45,19 @@ resource "aws_iam_role_policy_attachment" "proxy_ssm" {
 data "aws_iam_policy_document" "proxy" {
   statement {
     sid       = "ItsDocument"
-    actions   = ["s3:GetObject"]
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = [local.document_arn["proxy"]]
+  }
+  # The last version written for its own release, after an update that was rolled back (iam.tf).
+  statement {
+    sid       = "ItsDocumentsVersions"
+    actions   = ["s3:ListBucketVersions"]
+    resources = [local.documents_bucket_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = [local.document_key["proxy"]]
+    }
   }
   # Read and never written: it publishes the first version of each as id.<domain> (spin's
   # provider.IssuerSource), which no role may delete (boundary.tf) - of the keys a rotation makes,

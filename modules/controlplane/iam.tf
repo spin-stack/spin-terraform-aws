@@ -168,8 +168,21 @@ data "aws_iam_policy_document" "controlplane" {
   # parameter of the installation is this module's to write (config.tf, secrets.tf).
   statement {
     sid       = "ItsDocument"
-    actions   = ["s3:GetObject"]
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = [local.document_arn["control-plane"]]
+  }
+  # An apply writes each role's document over the last before it replaces a machine. A machine of the
+  # release before that starts after it - an update rolled back, then a machine replaced - reads the
+  # last version written for its own release (spin's bootstrap.For), and lists that object's alone.
+  statement {
+    sid       = "ItsDocumentsVersions"
+    actions   = ["s3:ListBucketVersions"]
+    resources = [local.documents_bucket_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = [local.document_key["control-plane"]]
+    }
   }
   statement {
     sid     = "ItsSecrets"
