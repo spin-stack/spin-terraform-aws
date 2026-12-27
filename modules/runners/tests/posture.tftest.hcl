@@ -140,15 +140,17 @@ run "a_runners_role_reads_its_document" {
   }
   assert {
     condition = [for s in data.aws_iam_policy_document.runner.statement : {
-      actions   = s.actions, resources = s.resources
+      allows    = s.effect != "Deny", actions = s.actions, resources = s.resources
       condition = [for c in s.condition : "${c.test} ${c.variable} ${join(",", c.values)}"]
       }] == [
       {
+        allows    = true
         actions   = toset(["s3:GetObject", "s3:GetObjectVersion"])
         resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/runner.yaml"])
         condition = []
       },
       {
+        allows    = true
         actions   = toset(["s3:ListBucketVersions"])
         resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2"])
         condition = ["StringEquals s3:prefix runner.yaml"]

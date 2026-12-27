@@ -161,6 +161,12 @@ way. Both need the release that runs to be one after v20261227.02. An earlier on
 release's document, and its group can replace no machine until `spin_version` is the old release's
 again and applied.
 
+What is applied while `spin_version` is still the new release's goes into that release's documents
+alone: an identity key retired, a build no longer trusted or a CA replaced reaches no machine that
+runs the release before until `spin_version` names that one again and is applied. With `image_ids` the
+launch template does not say its machines' release, so the control plane starts its runners from the
+last version applied, which after such an update is the new release's.
+
 A change to anything else a machine starts on -
 `installation_config`, the autoscaling settings, the control plane's or the proxy's instance
 type - rolls out the same way. A change to a machine's document alone reaches it when it next starts; to start one now:
