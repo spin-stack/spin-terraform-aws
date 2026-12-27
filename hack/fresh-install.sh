@@ -262,12 +262,36 @@ sign-in() {
 # The walk's sign-in encrypted to WALK_AGE_RECIPIENT, and to WALKER_AGE_RECIPIENT when the run was
 # given one (the walker's own, made for the walk), which the run uploads as an artifact
 # (fresh-install.yml): the repository is public, so it leaves the run no other way. The plaintext
-# goes once the encrypted copy is there. The smoke's passkey goes first, deleted with itself, so
-# that the walk's browser registers the account's first (hack/enroll -delete).
+# goes once the encrypted copy is there.
+#
+# Its password is a new one-time one, made for the walk on the control plane's machine as an
+# administrator locked out makes theirs, with the smoke's passkey cleared: only the login such a
+# password opens may register an administrator's first passkey, which the walk's browser then does
+# (spin-stack/spin#4766). It opens none after an hour. A session prints it, as in sign-in, since a
+# command's output stays in SSM's history.
 walk() {
   set -euo pipefail
-  go run hack/enroll/main.go -delete -endpoint "${SPIN_ENDPOINT}" -token-file "${RUNNER_TEMP}/session-token" \
-    -passkey "${RUNNER_TEMP}/passkey.json"
+  umask 077
+  local sign_in said password
+  sign_in=$(tofu -chdir=examples/complete output -json first_sign_in)
+  said=$(eval "$(jq -r '.user as $u | .password | sub("bootstrap-password"; "bootstrap-password --for \($u) --clear-passkeys")' <<< "${sign_in}")" \
+    < /dev/null 2>&1 | tr -d '\r') || true
+  if password=$(grep -xE '[A-Z2-7]{26}' <<< "${said}"); then
+    echo "::add-mask::${password}"
+    jq --arg p "${password}" '.password = $p' "${RUNNER_TEMP}/walk.json" > "${RUNNER_TEMP}/walk-now.json"
+    mv "${RUNNER_TEMP}/walk-now.json" "${RUNNER_TEMP}/walk.json"
+  elif grep -qF 'unknown flag: --for' <<< "${said}"; then
+    # Only while the newest release installed predates spin-stack/spin#4766: there any session of a
+    # person with no passkey registers their first, so the smoke's is deleted with itself and the
+    # password sign-in chose is the walk's. Once one that has it is out, this goes, and with it
+    # hack/enroll's -delete.
+    go run hack/enroll/main.go -delete -endpoint "${SPIN_ENDPOINT}" -token-file "${RUNNER_TEMP}/session-token" \
+      -passkey "${RUNNER_TEMP}/passkey.json"
+  else
+    echo "::error::the control plane's machine printed no one-time password for the walk, but:"
+    sed -E 's/[A-Z2-7]{26}/[a password]/g' <<< "${said}"
+    exit 1
+  fi
   # shellcheck disable=SC2153 # the owner's, beside the walker's: two names, both the workflow's
   local to=(-r "${WALK_AGE_RECIPIENT}")
   if [ -n "${WALKER_AGE_RECIPIENT:-}" ]; then

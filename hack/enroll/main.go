@@ -12,10 +12,12 @@
 //
 // The passkey is kept in -passkey, so a later run on the same installation - the upgrade's, on the
 // next release - asserts with the one registered instead of finding the person already has one.
+// It proves the session with it too, where the control plane asks that of an administrator's login.
 //
 // With -delete, the passkey -passkey keeps is deleted instead, signed by itself, and the person has
 // none: a held run gives up its own so that a walk's browser registers the account's first, which
-// only a person with no passkey can do on a session alone (spin-terraform-aws#177).
+// only a person with no passkey can do on a session alone (spin-terraform-aws#177). It is for a
+// release before spin-stack/spin#4766, and goes with the walk's use of it (hack/fresh-install.sh).
 //
 //	go run hack/enroll/main.go -delete -endpoint https://app.<domain> -token-file <file> -passkey <file>
 package main
@@ -110,6 +112,10 @@ func run(endpoint, tokenFile, keyFile, passkeyFile string) error {
 		}
 	}
 
+	if err := prove(c, a); err != nil {
+		return err
+	}
+
 	add, err := c.begin("PASSKEY_PURPOSE_ADD_SSH_KEY", fingerprint)
 	if err != nil {
 		return err
@@ -124,6 +130,35 @@ func run(endpoint, tokenFile, keyFile, passkeyFile string) error {
 		return err
 	}
 	fmt.Printf("added %s with a passkey registered for %s\n", fingerprint, reg.RPID)
+	return nil
+}
+
+// prove has the person's session administer the installation, where it does not until their passkey
+// answers for it (spin-stack/spin#4766): a session the upgrade's release before opened does not, and
+// the host check after the upgrade administers in it. The one-time password proved a first sign-in's,
+// and an earlier release asks this of none, so neither is asked.
+func prove(c client, a *authenticator) error {
+	var me struct {
+		Unproven []string `json:"unprovenInstanceRoles"`
+	}
+	if err := c.call("spin.v1.AuthService/GetCurrentUser", map[string]any{}, &me); err != nil {
+		return err
+	}
+	if len(me.Unproven) == 0 {
+		return nil
+	}
+	ask, err := c.begin("PASSKEY_PURPOSE_PROVE_SESSION", "")
+	if err != nil {
+		return err
+	}
+	stepUp, err := a.assert(ask.Challenge)
+	if err != nil {
+		return err
+	}
+	if err := c.call("spin.v1.AuthService/ProveSession", map[string]any{"stepUp": stepUp}, nil); err != nil {
+		return err
+	}
+	fmt.Printf("proved the session with the passkey registered for %s\n", a.rpID)
 	return nil
 }
 

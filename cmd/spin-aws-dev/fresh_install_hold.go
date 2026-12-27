@@ -28,6 +28,8 @@ the run holds the one it made for HOLD_MINUTES once every check has passed, then
 removes any. Its sign-in leaves the run only encrypted, as the artifact ` + walkArtifact + `: to
 WALK_AGE_RECIPIENT, the owner's, and to WALKER_AGE_RECIPIENT when the run was given one, the
 walker's own, made for the walk, so that an agent reads the sign-in with no key of the owner's.
+The administrator's password in it opens no login after an hour, however long the hold: the walker
+logs in as it begins, then chooses a password and registers a passkey of their own.
 
 HOLD_MINUTES is a whole number from 0, unset or empty on a scheduled run, which holds nothing,
 up to ` + strconv.Itoa(maxHoldMinutes) + `. Above 0 it needs WALK_AGE_RECIPIENT, which age has to take as a recipient,
@@ -120,6 +122,7 @@ func holdFor(p programs, h hold) error {
 	}
 	say(p, "held until %s: the sign-in is the artifact %s, encrypted to %s", time.Now().Add(d).UTC().Format(time.RFC3339), walkArtifact, to)
 	say(p, "  gh run download %s -R %s -n %s && age -d -i <identity> sign-in.json.age", os.Getenv("GITHUB_RUN_ID"), os.Getenv("GITHUB_REPOSITORY"), walkArtifact)
+	say(p, "log in within the hour: the administrator's password in it opens no login after that")
 	say(p, "cancel the run to end the hold early")
 	t := time.NewTimer(d)
 	defer t.Stop()
