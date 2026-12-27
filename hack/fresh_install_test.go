@@ -46,8 +46,6 @@ case "$*" in
   *) echo "aws $*" >&2; exit 1 ;;
 esac
 `,
-		// The passkey's deletion, which hack/enroll's own test runs.
-		filepath.Join(bin, "go"): "#!/bin/sh\necho \"go $*\" >> \"$RUNNER_TEMP/calls\"\n",
 		filepath.Join(bin, "age"): `#!/bin/bash
 echo "age $*" >> "$RUNNER_TEMP/calls"
 while [ $# -gt 1 ]; do [ "$1" != -o ] || out=$2; shift; done
@@ -92,23 +90,7 @@ echo `+oneTime)
 	if strings.TrimSpace(said) != "::add-mask::"+oneTime {
 		t.Errorf("a public run printed %q, not the mask alone", said)
 	}
-	if strings.Contains(calls, "go run") || !strings.Contains(calls, "age -r age1owner -r age1walker -o ") {
-		t.Errorf("ran:\n%s", calls)
-	}
-}
-
-// A release before spin-stack/spin#4766 makes no such password, and there a session registers a
-// first passkey: the walk keeps the password the run chose, and the smoke's passkey deletes itself.
-// The machine's answer is v20261227.01's.
-func TestTheWalkOfAnEarlierReleaseKeepsThePasswordTheRunChose(t *testing.T) {
-	said, encrypted, calls, err := walking(t, `echo '{"level":"error","error":"unknown flag: --for","time":"2026-12-27T07:16:40Z","message":"Command failed"}'; exit 1`)
-	if err != nil {
-		t.Fatalf("%v: %s", err, said)
-	}
-	if encrypted["password"] != "Aa1chosen-by-the-run" {
-		t.Errorf("handed over %v", encrypted)
-	}
-	if !strings.Contains(calls, "go run hack/enroll/main.go -delete -endpoint https://app.r7.qa.example -token-file $TEMP/session-token -passkey $TEMP/passkey.json\n") {
+	if !strings.Contains(calls, "age -r age1owner -r age1walker -o ") {
 		t.Errorf("ran:\n%s", calls)
 	}
 }
@@ -121,7 +103,7 @@ func TestTheWalkSaysWhyTheMachineMadeNoPassword(t *testing.T) {
 		"TargetNotConnected":                "",
 	} {
 		said, encrypted, calls, err := walking(t, machine)
-		if err == nil || encrypted != nil || strings.Contains(calls, "go run") {
+		if err == nil || encrypted != nil {
 			t.Errorf("%s: err %v, handed over %v, ran:\n%s", why, err, encrypted, calls)
 		}
 		if _, reason, _ := strings.Cut(said, "::error::"); !strings.Contains(reason, why) || strings.Contains(said, oneTime) {
