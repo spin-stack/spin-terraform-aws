@@ -103,3 +103,22 @@ func TestTheTrailOfAReplacedMachineIsJudgedByTheAddressesItHad(t *testing.T) {
 		t.Errorf("calls from addresses nothing recorded were not named, got:\n%s", got)
 	}
 }
+
+func TestTheRoleAskedAboutIsThatOfARunnerThatIsStillThere(t *testing.T) {
+	const (
+		first = ".Reservations[0].Instances[0]"
+		tags  = `.Reservations[].Instances[].Tags = [{"Key": "spin:role", "Value": "runner"}]`
+		there = ` | .Reservations[0].Instances[1].IamInstanceProfile.Arn = "arn:aws:iam::123456789012:instance-profile/spin/fresh-runner"`
+	)
+	for _, c := range []struct{ name, change, want string }{
+		{"the first was replaced by an upgrade", tags + there, "fresh-runner"},
+		{"none is there", tags, ""},
+		{"another machine's", there[3:] + " | " + first + `.Tags = [{"Key": "spin:role", "Value": "runner"}]`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := judge(t, "instances.json", c.change, "runner.jq"); got != c.want {
+				t.Errorf("the profile is %q, want %q", got, c.want)
+			}
+		})
+	}
+}
