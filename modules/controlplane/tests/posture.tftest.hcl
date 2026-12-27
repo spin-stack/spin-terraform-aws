@@ -373,6 +373,17 @@ run "an_update_stands_the_new_machine_beside_the_old" {
     strcontains(file("${path.module}/${f}"), "ignore_changes = [initial_lifecycle_hook]")])
     error_message = "a hook nothing reads back can have the group replaced under the installation"
   }
+  # A machine that fails its launch has its group roll the update back there and then: without the
+  # grant the group launches the release that failed again, for up to an hour. Each its own group.
+  assert {
+    condition = alltrue([for m in [
+      { group = aws_autoscaling_group.controlplane.name, role = data.aws_iam_policy_document.controlplane.statement },
+      { group = aws_autoscaling_group.proxy.name, role = data.aws_iam_policy_document.proxy.statement },
+      ] : flatten([for s in m.role : tolist(s.resources) if s.effect != "Deny" && contains(s.actions, "autoscaling:RollbackInstanceRefresh")]) ==
+      ["arn:aws:autoscaling:us-east-2:123456789012:autoScalingGroup:*:autoScalingGroupName/${m.group}"]
+    ])
+    error_message = "a machine that fails cannot roll its own group back, or can roll back another's"
+  }
   # The hook's timeout is how long a machine may say nothing, not how long a boot may take: a
   # machine that dies - or that somebody terminated - is abandoned in minutes, and a first boot
   # that needs half an hour beats its way through it.

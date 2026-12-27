@@ -113,8 +113,9 @@ data "aws_iam_policy_document" "proxy" {
     resources = ["*"]
   }
   statement {
-    sid       = "InService"
-    actions   = ["autoscaling:CompleteLifecycleAction", "autoscaling:RecordLifecycleActionHeartbeat"]
+    sid = "InService"
+    actions = ["autoscaling:CompleteLifecycleAction", "autoscaling:RecordLifecycleActionHeartbeat",
+    "autoscaling:RollbackInstanceRefresh"]
     resources = ["${local.arn}:autoscaling:${local.region}:${local.account}:autoScalingGroup:*:autoScalingGroupName/${local.proxy_group}"]
   }
 }
