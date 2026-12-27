@@ -121,4 +121,8 @@ func TestACancelledRunEndsTheHold(t *testing.T) {
 	if !strings.Contains(o.String(), "gh run download 9 -R spin-stack/spin-terraform-aws -n walk-sign-in") {
 		t.Errorf("said:\n%s", o.String())
 	}
+	// Which may be half the hold: a walker who does not know reads a password that opens nothing.
+	if !strings.Contains(o.String(), "log in within the hour") {
+		t.Errorf("does not say when the sign-in's password ends:\n%s", o.String())
+	}
 }

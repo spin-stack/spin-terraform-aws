@@ -41,6 +41,8 @@
 # removed as any run's is, and a cancelled run ends the hold early. Its sign-in leaves the run only
 # as an artifact encrypted with age to the environment's variable WALK_AGE_RECIPIENT, kept a day:
 #   gh run download <run> -n walk-sign-in && age -d -i <identity> sign-in.json.age
+# The administrator's password in it opens no login after an hour, whatever the hold: log in when the
+# hold begins, choose a password at the first page, and register the passkey the dashboard asks for.
 # An agent that walks reads it with a key of its own, made for the walk and never the owner's, of
 # the kind the owner's is (age refuses to mix post-quantum and classic; the owner's is classic):
 #   age-keygen -pq=false -o walk.key
@@ -324,10 +326,13 @@ jobs:
       # The walk's sign-in, encrypted, then uploaded before the hold begins so that it can be
       # downloaded while the run waits. After every check, so that nothing the walk does (a password
       # changed signs the run's session out) fails one; the runner the host check retired is
-      # replaced when the walk's first workspace asks for one. The smoke's passkey is deleted first:
-      # a step-up asks for a passkey the walk's browser has, so it registers the account's first.
+      # replaced when the walk's first workspace asks for one. The password is a new one-time one,
+      # made on the control plane's machine with the smoke's passkey cleared: the login it opens is
+      # what registers the administrator's first passkey, and it opens none after an hour, which the
+      # hold below may outlast.
       - name: Walk sign-in
         if: inputs.hold_minutes > 0
+        timeout-minutes: 10
         env:
           WALK_AGE_RECIPIENT: ${{ vars.WALK_AGE_RECIPIENT }}
           WALKER_AGE_RECIPIENT: ${{ inputs.walker_recipient }}
