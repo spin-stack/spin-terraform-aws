@@ -254,11 +254,12 @@ data "aws_iam_policy_document" "controlplane" {
       resources = [statement.value.arn]
     }
   }
-  # Its group of one: in service once it leads, and to be replaced when it stays down.
+  # Its group of one: in service once it leads, back to the release before when it fails its launch,
+  # and to be replaced when it stays down.
   statement {
     sid = "ItsGroup"
     actions = ["autoscaling:CompleteLifecycleAction", "autoscaling:RecordLifecycleActionHeartbeat",
-    "autoscaling:SetInstanceHealth"]
+    "autoscaling:RollbackInstanceRefresh", "autoscaling:SetInstanceHealth"]
     resources = ["${local.arn}:autoscaling:${local.region}:${local.account}:autoScalingGroup:*:autoScalingGroupName/${local.controlplane_group}"]
   }
 }

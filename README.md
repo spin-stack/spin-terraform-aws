@@ -140,7 +140,14 @@ the archive first - or takes the name back after fifteen minutes when the new ma
 handing it. `tofu output boot_log` - one command per role, since a role's machines are one stream prefix - says
 why the new one did not come up. Until the launch hook gives up on a new machine that never comes
 up, the refresh holds the group and an apply that changes it is refused; `tofu output update_abort`,
-by group, is the command that rolls it back now. A change to anything else a machine starts on -
+by group, is the command that rolls it back now.
+
+A new machine that fails has its group roll the update back at once, where its release is one after
+v20261227.01. One of an earlier release does not ask, and the group starts the new release again and
+again for up to an hour before it goes back by itself: each time, a control plane takes the database
+from the one that serves.
+
+A change to anything else a machine starts on -
 `installation_config`, the autoscaling settings, the control plane's or the proxy's instance
 type - rolls out the same way. A change to a machine's document alone reaches it when it next starts; to start one now:
 
