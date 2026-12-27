@@ -498,23 +498,28 @@ run "the_secrets_are_written_once_and_never_by_a_machine" {
     error_message = "a machine of the installation can write a document another machine starts on"
   }
   # Each role reads its own document, at any version of it, and which versions that one has. Nothing
-  # tells it another role's, nor what else is in the bucket.
+  # tells it another role's, nor what else is in the bucket: a statement on more than this bucket is
+  # one on it too.
   assert {
     condition = alltrue([for role, statements in {
       "control-plane" = data.aws_iam_policy_document.controlplane.statement
       proxy           = data.aws_iam_policy_document.proxy.statement
       } : {
       for s in statements : s.sid => {
-        actions   = s.actions, resources = s.resources
+        allows    = s.effect != "Deny", actions = s.actions, resources = s.resources
         condition = [for c in s.condition : "${c.test} ${c.variable} ${join(",", c.values)}"]
-      } if anytrue([for r in s.resources : startswith(r, "arn:aws:s3:::spin-docs-")])
+        } if anytrue([for a in s.actions : a == "*" || startswith(a, "s3:")]) && anytrue([for r in s.resources :
+          startswith(r, "arn:aws:s3:::spin-docs-123456789012-us-east-2") ||
+      startswith("arn:aws:s3:::spin-docs-123456789012-us-east-2", split("*", r)[0])])
       } == {
       ItsDocument = {
+        allows    = true
         actions   = toset(["s3:GetObject", "s3:GetObjectVersion"])
         resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/${role}.yaml"])
         condition = []
       }
       ItsDocumentsVersions = {
+        allows    = true
         actions   = toset(["s3:ListBucketVersions"])
         resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2"])
         condition = ["StringEquals s3:prefix ${role}.yaml"]
