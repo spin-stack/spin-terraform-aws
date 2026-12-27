@@ -79,8 +79,19 @@ resource "aws_iam_role" "runner" {
 # machine could use against another tenant.
 data "aws_iam_policy_document" "runner" {
   statement {
-    actions   = ["s3:GetObject"]
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = [var.controlplane.runner_document_arn]
+  }
+  # The last version written for its own release, after an update that was rolled back (the control
+  # plane module's iam.tf).
+  statement {
+    actions   = ["s3:ListBucketVersions"]
+    resources = [split("/", var.controlplane.runner_document_arn)[0]]
+    condition {
+      test     = "StringEquals"
+      variable = "s3:prefix"
+      values   = [split("/", var.controlplane.runner_document_arn)[1]]
+    }
   }
 }
 

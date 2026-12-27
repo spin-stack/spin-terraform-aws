@@ -497,14 +497,30 @@ run "the_secrets_are_written_once_and_never_by_a_machine" {
     ])])
     error_message = "a machine of the installation can write a document another machine starts on"
   }
-  # Each machine's role reads its own document, and no other.
+  # Each role reads its own document, at any version of it, and which versions that one has. Nothing
+  # tells it another role's, nor what else is in the bucket.
   assert {
-    condition = alltrue([for role, d in { "control-plane" = data.aws_iam_policy_document.controlplane, proxy = data.aws_iam_policy_document.proxy } :
-      length([for s in d.statement : s if s.effect != "Deny" && contains(s.actions, "s3:GetObject") &&
-      s.resources == toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/${role}.yaml"])]) == 1 &&
-      !anytrue([for s in d.statement : anytrue([for r in s.resources : strcontains(r, "spin-docs-") &&
-    r != "arn:aws:s3:::spin-docs-123456789012-us-east-2/${role}.yaml"])])])
-    error_message = "a machine's role reads another role's document, or not its own"
+    condition = alltrue([for role, statements in {
+      "control-plane" = data.aws_iam_policy_document.controlplane.statement
+      proxy           = data.aws_iam_policy_document.proxy.statement
+      } : {
+      for s in statements : s.sid => {
+        actions   = s.actions, resources = s.resources
+        condition = [for c in s.condition : "${c.test} ${c.variable} ${join(",", c.values)}"]
+      } if anytrue([for r in s.resources : startswith(r, "arn:aws:s3:::spin-docs-")])
+      } == {
+      ItsDocument = {
+        actions   = toset(["s3:GetObject", "s3:GetObjectVersion"])
+        resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/${role}.yaml"])
+        condition = []
+      }
+      ItsDocumentsVersions = {
+        actions   = toset(["s3:ListBucketVersions"])
+        resources = toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2"])
+        condition = ["StringEquals s3:prefix ${role}.yaml"]
+      }
+    }])
+    error_message = "a role cannot read the versions of its document, or reads more of the documents' bucket than its own"
   }
   assert {
     condition = !anytrue([for d in [data.aws_iam_policy_document.controlplane, data.aws_iam_policy_document.proxy] :
@@ -727,16 +743,17 @@ run "the_installation_is_in_its_document_and_not_on_its_machines" {
     error_message = "the installation's configuration is not where its control plane reads it"
   }
   # What the release this machine installs and the store its volumes live in are: in the document,
-  # so that the user data holds neither. A runner's release is its control plane's, asked of it.
+  # so that the user data holds neither. Each says the release it was written for: by it a machine of
+  # the release before finds its own among the versions its bucket keeps.
   assert {
     condition = (
       local.controlplane_document.install.release == "v20260921.02" &&
       local.proxy_document.install.release == "v20260921.02" &&
-      !contains(keys(local.runner_document.install), "release") &&
+      local.runner_document.install.release == "v20260921.02" &&
       local.controlplane_document.install.store.bucket == "spin-volumes-123456789012-us-east-2" &&
       startswith(local.controlplane_document.install.store.principal, "arn:aws:iam::123456789012:role/")
     )
-    error_message = "a document does not say what its machine installs, or a runner is told a release other than its control plane's"
+    error_message = "a document does not say what its machine installs, or which release it was written for"
   }
 }
 
@@ -1093,7 +1110,7 @@ run "the_roles" {
   assert {
     condition = !anytrue([for s in data.aws_iam_policy_document.proxy.statement :
       anytrue([for a in s.actions : startswith(a, "s3:") && !contains(s.resources, "arn:aws:s3:::spin-proxy-123456789012-us-east-2") &&
-        s.resources != toset(["arn:aws:s3:::spin-docs-123456789012-us-east-2/proxy.yaml"]) &&
+        !alltrue([for r in s.resources : startswith(r, "arn:aws:s3:::spin-docs-")]) &&
         !(toset(s.actions) == toset(["s3:GetObjectVersion"]) && s.resources == toset(["arn:aws:s3:::spin-volumes-123456789012-us-east-2/identity/issuer.json", "arn:aws:s3:::spin-volumes-123456789012-us-east-2/identity/keys/*", "arn:aws:s3:::spin-volumes-123456789012-us-east-2/identity/x509-ca/*"])) &&
         !(toset(s.actions) == toset(["s3:ListBucketVersions"]) && s.resources == toset(["arn:aws:s3:::spin-volumes-123456789012-us-east-2"]) &&
     anytrue([for c in s.condition : c.variable == "s3:prefix" && toset(c.values) == toset(["identity/issuer.json", "identity/keys/*", "identity/x509-ca/*"])]))])])

@@ -138,7 +138,7 @@ data "aws_iam_policy_document" "boundary" {
       "s3:PutObject*", "s3:DeleteObject*", "s3:RestoreObject", "s3:ReplicateObject", "s3:ReplicateDelete",
       "s3:AbortMultipartUpload", "s3:PutBucket*", "s3:DeleteBucket*",
     ]
-    resources = ["${local.arn}:s3:::${local.documents_bucket}", "${local.arn}:s3:::${local.documents_bucket}/*"]
+    resources = [local.documents_bucket_arn, "${local.documents_bucket_arn}/*"]
   }
   # The machines are reached by a person through Session Manager; a role is never the one
   # starting a session or running a command on another.
