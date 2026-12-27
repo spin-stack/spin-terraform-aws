@@ -280,13 +280,6 @@ walk() {
     echo "::add-mask::${password}"
     jq --arg p "${password}" '.password = $p' "${RUNNER_TEMP}/walk.json" > "${RUNNER_TEMP}/walk-now.json"
     mv "${RUNNER_TEMP}/walk-now.json" "${RUNNER_TEMP}/walk.json"
-  elif grep -qF 'unknown flag: --for' <<< "${said}"; then
-    # Only while the newest release installed predates spin-stack/spin#4766: there any session of a
-    # person with no passkey registers their first, so the smoke's is deleted with itself and the
-    # password sign-in chose is the walk's. Once one that has it is out, this goes, and with it
-    # hack/enroll's -delete.
-    go run hack/enroll/main.go -delete -endpoint "${SPIN_ENDPOINT}" -token-file "${RUNNER_TEMP}/session-token" \
-      -passkey "${RUNNER_TEMP}/passkey.json"
   else
     echo "::error::the control plane's machine printed no one-time password for the walk, but:"
     sed -E 's/[A-Z2-7]{26}/[a password]/g' <<< "${said}"
