@@ -587,7 +587,11 @@ posture() {
   broken+=$(jq -r -f hack/posture/volumes.jq --arg key "${key}" "${dir}/volumes.json")$'\n'
 
   runner=${runners%% *}
-  name=$(jq -r --arg id "${runner}" '.Reservations[].Instances[] | select(.InstanceId == $id) | .IamInstanceProfile.Arn | split("/") | last' "${dir}/instances.json")
+  name=$(jq -r -f hack/posture/runner.jq "${dir}/instances.json")
+  if [ -z "${name}" ]; then
+    echo "::error::no runner of ${GITHUB_RUN_ID} has an instance profile: there is no role to ask about"
+    exit 1
+  fi
   role=$(aws iam get-instance-profile --instance-profile-name "${name}" --query 'InstanceProfile.Roles[0].Arn' --output text)
   partition=$(cut -d: -f2 <<< "${role}")
   account=$(cut -d: -f5 <<< "${role}")
