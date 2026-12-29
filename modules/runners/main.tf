@@ -212,7 +212,9 @@ data "aws_iam_policy_document" "controlplane_fleet" {
     sid = "HoldAndSizeTheRunnersGroups"
     actions = [
       "autoscaling:UpdateAutoScalingGroup", "autoscaling:SetDesiredCapacity",
-      "autoscaling:TerminateInstanceInAutoScalingGroup", "autoscaling:StartInstanceRefresh",
+      "autoscaling:TerminateInstanceInAutoScalingGroup",
+      # Cancelled where it would end a machine that is kept since the database was put back.
+      "autoscaling:StartInstanceRefresh", "autoscaling:CancelInstanceRefresh",
       "autoscaling:DeleteAutoScalingGroup", "autoscaling:PutLifecycleHook",
     ]
     resources = [local.groups_arn]
