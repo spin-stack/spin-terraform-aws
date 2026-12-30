@@ -492,7 +492,8 @@ first sign-in and this removal - in an account of its own, and says what that ac
 - **A scale-in is a drain.** The group's termination hook holds a host for `drain_seconds`; the
   runner reads the lifecycle state from the metadata service and suspends its workspaces to
   the bucket, where they resume on the next host. A spot reclaim is the same with a two-minute
-  notice, and capacity rebalancing starts the replacement first.
+  notice. The warning that may come before it starts no replacement: the runner takes no more
+  work, and its machine goes back once nothing keeps it.
 - **The database is the control plane's, on its machine, and outlives it through its archive.**
   By default no managed database: PostgreSQL runs beside the control plane from binaries the release
   carries, and nothing else opens it, so there is no port of it in any security group and no
