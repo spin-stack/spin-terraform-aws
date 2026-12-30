@@ -4,7 +4,8 @@
 # what their machines sit in - the security group, the template, the subnets - which AWS will not
 # delete with a machine in them, and the control plane's group depends on this, since one still
 # running would make them again. It runs the AWS CLI as whoever runs the destroy, which the README
-# asks of them already.
+# asks of them already. It is forced, which ends the machines that are protected from a scale-in too: a
+# group that is asked for none keeps those.
 
 data "aws_region" "current" {}
 
