@@ -192,7 +192,7 @@ run "the_groups_are_the_control_planes_and_start_only_this_template" {
   # Each it asks for as it runs, and says once in its log that it lacks one.
   assert {
     condition = length(setsubtract(
-      ["TerminateInstanceInAutoScalingGroup", "SetInstanceProtection", "StartInstanceRefresh", "CancelInstanceRefresh"],
+      ["TerminateInstanceInAutoScalingGroup", "SuspendProcesses", "SetInstanceProtection", "StartInstanceRefresh", "CancelInstanceRefresh"],
       flatten([for s in data.aws_iam_policy_document.controlplane_fleet.statement : [for a in s.actions : trimprefix(a, "autoscaling:")]]),
     )) == 0
     error_message = "the control plane may not protect a machine from AWS's own choice, or not end or replace one"
