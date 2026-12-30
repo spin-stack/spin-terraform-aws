@@ -189,6 +189,14 @@ run "the_groups_are_the_control_planes_and_start_only_this_template" {
     ])
     error_message = "a group may be made or changed without being this installation's"
   }
+  # Each it asks for as it runs, and says once in its log that it lacks one.
+  assert {
+    condition = length(setsubtract(
+      ["TerminateInstanceInAutoScalingGroup", "SetInstanceProtection", "StartInstanceRefresh", "CancelInstanceRefresh"],
+      flatten([for s in data.aws_iam_policy_document.controlplane_fleet.statement : [for a in s.actions : trimprefix(a, "autoscaling:")]]),
+    )) == 0
+    error_message = "the control plane may not protect a machine from AWS's own choice, or not end or replace one"
+  }
   assert {
     condition = alltrue([for s in data.aws_iam_policy_document.controlplane_fleet.statement :
       anytrue([for c in s.condition : c.variable == "ec2:LaunchTemplate" && contains(c.values, "arn:aws:ec2:us-east-2:123456789012:launch-template/lt-00000000000000000") && length(c.values) == 1])

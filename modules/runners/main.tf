@@ -213,6 +213,8 @@ data "aws_iam_policy_document" "controlplane_fleet" {
     actions = [
       "autoscaling:UpdateAutoScalingGroup", "autoscaling:SetDesiredCapacity",
       "autoscaling:TerminateInstanceInAutoScalingGroup",
+      # Of each machine: AWS ends none of its own choosing, as a group is asked for fewer or to even out its zones.
+      "autoscaling:SetInstanceProtection",
       # Cancelled where it would end a machine that is kept since the database was put back.
       "autoscaling:StartInstanceRefresh", "autoscaling:CancelInstanceRefresh",
       "autoscaling:DeleteAutoScalingGroup", "autoscaling:PutLifecycleHook",

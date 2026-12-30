@@ -469,8 +469,8 @@ first sign-in and this removal - in an account of its own, and says what that ac
   when it registers. It asks at once for every host the waiting workspaces need, up to
   `max_runners` (2 by default): at the most, a workspace waits until one on a full runner stops,
   so the number trades that wait against the quota it asks for, and costs nothing while the
-  runners are back to none. Two also leaves a spot rebalance room to start the replacement while
-  one runner is up. It gives a host back when it is spare: one holding nothing that only it has,
+  runners are back to none. Two also leaves room for another while a runner that AWS warns it may
+  take back holds work. It gives a host back when it is spare: one holding nothing that only it has,
   idle for `runner_idle_minutes`, is cordoned and that instance removed, so the control plane and
   not the group chooses which. With
   every host spare, that is back to none - unless the host class keeps room free (its buffer,
